@@ -32,6 +32,13 @@ import {
   SalaryBreakdown,
   VRPI_WATERMARK_DATA_URI
 } from '../../utils/offerLetterTemplate';
+import {
+  renderInternshipOfferFullHtml,
+  getInternshipOfferPageHtml,
+  DEFAULT_INTERNSHIP_DATA,
+  VRPI_LOCATIONS,
+  InternshipOfferData
+} from '../../utils/internshipOfferTemplate';
 import { RecruitmentGoogleConfigModal } from './RecruitmentGoogleConfigModal';
 import { getGoogleMailConfig, isGoogleMailConfigured } from '../../utils/googleMailConfig';
 import { RecruitmentTeamsConfigModal } from './RecruitmentTeamsConfigModal';
@@ -52,7 +59,7 @@ export function sanitizeEmail(email: string): string {
   return clean;
 }
 
-// ─── Types ──────────────────────────────────────────────────────────────────
+// â”€â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 interface Candidate {
   id: string;
@@ -428,7 +435,7 @@ We are pleased to inform you that you have been shortlisted for the **VR PI Inte
 * **Meeting Platform:** ${platform}
 * **Meeting Link:** ${c?.interviewLink || 'Virtual Meeting Link'}
 
-Please join the meeting **5–10 minutes before the scheduled time** and ensure that you have a stable internet connection, working camera, and microphone.
+Please join the meeting **5â€“10 minutes before the scheduled time** and ensure that you have a stable internet connection, working camera, and microphone.
 
 Kindly keep your updated resume and relevant documents ready for the interview.
 
@@ -470,7 +477,7 @@ Best Regards,
 vamshikrishna@vrpigroup.co.in`;
 }
 
-// ─── 9 Pipeline Stages Config ──────────────────────────────────────────
+// â”€â”€â”€ 9 Pipeline Stages Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const STAGES = [
   { step: '1', key: 'stage-5', title: 'Shortlisting', desc: 'Review best matches', icon: StarHalf, color: 'bg-sky-50 text-sky-600 border-sky-200', activeBg: 'bg-sky-600 text-white border-sky-600' },
@@ -900,7 +907,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
       } catch (_) { }
     }
 
-    alert(`✅ Candidate email updated to: ${cleanNew}`);
+    alert(`âœ… Candidate email updated to: ${cleanNew}`);
   };
 
   // Stage 5: Documents Received - Verified status persistence
@@ -1226,7 +1233,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
 
     // 4. Automatically switch to the Shortlisting tab
     setActiveTab('stage-5');
-    alert(`✅ Application accepted! ${nameToShow} has been moved to the Shortlist tab.`);
+    alert(`âœ… Application accepted! ${nameToShow} has been moved to the Shortlist tab.`);
   };
 
   const handleDeclineFormApplicant = async (c: any) => {
@@ -1284,7 +1291,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
       await loadRecruitmentData();
     } catch (_) { }
 
-    alert(`❌ Application declined for ${nameToShow}.`);
+    alert(`âŒ Application declined for ${nameToShow}.`);
   };
 
   const handleSyncResponses = async () => {
@@ -1484,7 +1491,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         handleDocSubTabChange('pending');
       }
 
-      alert(`✅ Candidate ${fName} ${lName} added to Stage 4: Documents successfully!`);
+      alert(`âœ… Candidate ${fName} ${lName} added to Stage 4: Documents successfully!`);
     } catch (err) {
       console.error(err);
       alert('Failed to add candidate to Documents tab.');
@@ -1602,7 +1609,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         });
       } catch (_) { }
 
-      alert(`✅ Profile "${candName}" added successfully and selected for interview scheduling!`);
+      alert(`âœ… Profile "${candName}" added successfully and selected for interview scheduling!`);
     } catch (err: any) {
       console.error('Failed to add candidate for interview:', err);
       alert('Failed to add candidate: ' + (err.message || String(err)));
@@ -1739,7 +1746,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (_) { }
 
-      alert(`✅ Candidate "${candName}" added to Stage 6: Call Letter Issuance successfully and placed at the top!`);
+      alert(`âœ… Candidate "${candName}" added to Stage 6: Call Letter Issuance successfully and placed at the top!`);
     } catch (err: any) {
       console.error('Failed to add candidate for Call Letter:', err);
       alert('Failed to add candidate: ' + (err.message || String(err)));
@@ -2111,6 +2118,8 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
     variablePay?: string;
     withGross?: boolean;
     customBreakdown?: any;
+    offerMode?: 'TRAINING_20K' | 'WITHOUT_TRAINING' | 'INTERNSHIP';
+    internshipDetails?: Partial<InternshipOfferData>;
   }>>(() => {
     try {
       const saved = localStorage.getItem('hrms_candidate_offer_forms');
@@ -2147,7 +2156,9 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
   const [previewOfferPage, setPreviewOfferPage] = useState<number>(1);
   const [previewOfferMode, setPreviewOfferMode] = useState<'all' | 'single'>('all');
   const [previewOfferWithTraining, setPreviewOfferWithTraining] = useState<boolean>(true);
+  const [previewOfferIsInternship, setPreviewOfferIsInternship] = useState<boolean>(false);
   const [editingOfferIds, setEditingOfferIds] = useState<Record<string, boolean>>({});
+  const [editingInternshipIds, setEditingInternshipIds] = useState<Record<string, boolean>>({});
 
   // Stage 8 Single Template Selected Candidate State
   const [selectedOfferCandidateId, setSelectedOfferCandidateId] = useState<string | null>(null);
@@ -2641,6 +2652,8 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
       includeTraining: boolean;
       trainingSalary: string;
       variablePay: string;
+      offerMode: 'TRAINING_20K' | 'WITHOUT_TRAINING' | 'INTERNSHIP';
+      internshipDetails: Partial<InternshipOfferData>;
     }>
   ) => {
     const emailKey = candEmail ? candEmail.trim().toLowerCase() : undefined;
@@ -3662,7 +3675,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
     });
 
     if (conflictingCand) {
-      alert(`⚠️ Time slot "${interviewForm.time}" is already booked on ${normDate} for candidate ${conflictingCand.firstName} ${conflictingCand.lastName}. Duplicate bookings are not allowed. Please choose an open slot.`);
+      alert(`âš ï¸ Time slot "${interviewForm.time}" is already booked on ${normDate} for candidate ${conflictingCand.firstName} ${conflictingCand.lastName}. Duplicate bookings are not allowed. Please choose an open slot.`);
       return;
     }
 
@@ -3772,13 +3785,13 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
       let emailNotice = '';
       if (interviewForm.sendEmailInvite) {
         if (backendEmailDispatched) {
-          emailNotice = `\n\n📧 Real-time Microsoft Teams join link and Calendar (.ics) invitations have been delivered to:\n• ${recipientList.join('\n• ')}`;
+          emailNotice = `\n\nðŸ“§ Real-time Microsoft Teams join link and Calendar (.ics) invitations have been delivered to:\nâ€¢ ${recipientList.join('\nâ€¢ ')}`;
         } else {
-          emailNotice = `\n\n📧 Microsoft Teams meeting and Calendar (.ics) invitations dispatched to:\n• ${recipientList.join('\n• ')}${emailNoticeDetail ? `\n${emailNoticeDetail}` : ''}`;
+          emailNotice = `\n\nðŸ“§ Microsoft Teams meeting and Calendar (.ics) invitations dispatched to:\nâ€¢ ${recipientList.join('\nâ€¢ ')}${emailNoticeDetail ? `\n${emailNoticeDetail}` : ''}`;
         }
       }
 
-      alert(`📅 Interview scheduled successfully for ${candName} on ${interviewForm.date} at ${interviewForm.time}!${emailNotice}`);
+      alert(`ðŸ“… Interview scheduled successfully for ${candName} on ${interviewForm.date} at ${interviewForm.time}!${emailNotice}`);
       setInterviewForm({
         date: format(new Date(), 'yyyy-MM-dd'),
         time: '',
@@ -3848,10 +3861,10 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
 
       if (decision === 'pass') {
         const candDisplayName = targetCand ? `${targetCand.firstName} ${targetCand.lastName}`.trim() : 'Candidate';
-        alert(`🎉 Interview passed for ${candDisplayName}!\n\nCandidate profile moved to Stage 4: Documents tab.`);
+        alert(`ðŸŽ‰ Interview passed for ${candDisplayName}!\n\nCandidate profile moved to Stage 4: Documents tab.`);
         setActiveTab('stage-8');
       } else {
-        alert(`❌ Candidate ${targetCand ? targetCand.firstName + ' ' + targetCand.lastName : ''} marked as rejected.`);
+        alert(`âŒ Candidate ${targetCand ? targetCand.firstName + ' ' + targetCand.lastName : ''} marked as rejected.`);
       }
     } catch (err) {
       alert('Failed to save interview decision.');
@@ -3915,7 +3928,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
 
       setSelectedCandidate(updatedCandObj);
       const nameToShow = `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim() || 'Candidate';
-      alert(`⏩ Candidate ${nameToShow} skipped interview and moved directly to Stage 8: Document Verification!`);
+      alert(`â© Candidate ${nameToShow} skipped interview and moved directly to Stage 8: Document Verification!`);
       setActiveTab('stage-8');
     } catch (err) {
       alert('Failed to move candidate to Documents tab.');
@@ -3928,7 +3941,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
     const cleanEmail = sanitizeEmail(rawEmail);
 
     if (!cleanEmail || !cleanEmail.includes('@') || cleanEmail.includes('@example.com')) {
-      alert('Candidate has an invalid or placeholder email address. Please click the ✎ icon on the card to correct it.');
+      alert('Candidate has an invalid or placeholder email address. Please click the âœŽ icon on the card to correct it.');
       return;
     }
 
@@ -3964,7 +3977,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         } catch (_) { }
         return updated;
       });
-      alert(`📧 Document Upload invitation email sent successfully to ${candidateName} (${cleanEmail})!`);
+      alert(`ðŸ“§ Document Upload invitation email sent successfully to ${candidateName} (${cleanEmail})!`);
     } catch (err: any) {
       alert(`Failed to send email: ${err?.response?.data?.message || err?.response?.data?.error || err.message}`);
     } finally {
@@ -4026,7 +4039,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
 
       setEditingOfferIds(prev => ({ ...prev, [candidateId]: false }));
 
-      alert(`🎉 Offer Letter ${isUpdate ? 'updated & re-issued' : 'issued'} successfully with Annual CTC ₹${annualCtc.toLocaleString('en-IN')} (Gross: ₹${monthlyGross.toLocaleString('en-IN')}/mo)!`);
+      alert(`ðŸŽ‰ Offer Letter ${isUpdate ? 'updated & re-issued' : 'issued'} successfully with Annual CTC â‚¹${annualCtc.toLocaleString('en-IN')} (Gross: â‚¹${monthlyGross.toLocaleString('en-IN')}/mo)!`);
       await loadRecruitmentData();
     } catch (err) {
       alert('Failed to extend offer.');
@@ -4218,7 +4231,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         });
       });
 
-      alert(`✅ Document "${docName}" attached successfully via Google Drive link!`);
+      alert(`âœ… Document "${docName}" attached successfully via Google Drive link!`);
       setDriveUploadModal(null);
       setDriveLinkInput('');
       setDriveDocTitleInput('');
@@ -4418,7 +4431,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         console.warn('Backend documents-verify notice:', err);
       }
 
-      alert(`✅ Documents verified & approved for ${candName}! Moving to Stage 6: Call Letter.`);
+      alert(`âœ… Documents verified & approved for ${candName}! Moving to Stage 6: Call Letter.`);
       await loadRecruitmentData();
       await pollLiveDocumentResponses();
       setActiveTab('stage-call-letter');
@@ -4591,7 +4604,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         } catch (_) { }
       }
 
-      alert(`✉️ Official Call Letter dispatched in real-time to ${candCustomName} (${candidateEmail || 'Candidate'})!`);
+      alert(`âœ‰ï¸ Official Call Letter dispatched in real-time to ${candCustomName} (${candidateEmail || 'Candidate'})!`);
     } catch (err) {
       alert('Failed to issue call letter.');
     } finally {
@@ -4774,7 +4787,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
 
         <div class="annexure-box">
           The gross salary of the employee for every month is as follows:<br>
-          <strong>Gross Salary/Monthly:</strong> ₹ ${formattedSalary}<br>
+          <strong>Gross Salary/Monthly:</strong> â‚¹ ${formattedSalary}<br>
           <strong>Amount in words:</strong> ${salaryWords}
         </div>
 
@@ -4864,7 +4877,16 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
       customBreakdown: customBreakdownOverride || candForm.customBreakdown
     };
 
-    const fullHtml = renderFormalOfferFullHtml(offerData);
+    const fullHtml = candForm.offerMode === 'INTERNSHIP'
+      ? renderInternshipOfferFullHtml({
+        ...DEFAULT_INTERNSHIP_DATA,
+        ...(candForm.internshipDetails || {}),
+        candidateName: candName,
+        referenceNo: refNo,
+        offerDate: format(new Date(), 'dd MMMM yyyy'),
+        positionTitle: candForm.internshipDetails?.positionTitle || role || DEFAULT_INTERNSHIP_DATA.positionTitle,
+      })
+      : renderFormalOfferFullHtml(offerData);
 
     const printWindow = window.open('', '_blank', 'width=950,height=1000');
     if (printWindow) {
@@ -4958,7 +4980,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         }
       }
 
-      alert(`📥 Call letter marked as Received for ${candName}! Proceeding to Stage 7: Received Call Letter.`);
+      alert(`ðŸ“¥ Call letter marked as Received for ${candName}! Proceeding to Stage 7: Received Call Letter.`);
       setActiveTab('stage-received-call-letter');
     } catch (err) {
       console.error('Failed to advance candidate:', err);
@@ -5009,7 +5031,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         return c;
       }));
 
-      alert('↩️ Candidate profile successfully moved back to Stage 6: Call Letter!');
+      alert('â†©ï¸ Candidate profile successfully moved back to Stage 6: Call Letter!');
       await loadRecruitmentData();
       setActiveTab('stage-call-letter');
     } catch (err) {
@@ -5181,7 +5203,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         console.warn('Backend shared-state broadcast warning:', err);
       }
 
-      alert(`🎉 Candidate ${candName} successfully moved to Stage 8: Offer!`);
+      alert(`ðŸŽ‰ Candidate ${candName} successfully moved to Stage 8: Offer!`);
       await loadRecruitmentData(false);
       setActiveTab('stage-7');
     } catch (err) {
@@ -5255,7 +5277,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         });
       } catch (err) { }
 
-      alert('↩️ Candidate profile successfully moved back to Stage 7: Received Call Letter!');
+      alert('â†©ï¸ Candidate profile successfully moved back to Stage 7: Received Call Letter!');
       await loadRecruitmentData();
       setActiveTab('stage-received-call-letter');
     } catch (err) {
@@ -5468,7 +5490,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
 
   return (
     <div className="recruitment-page">
-      {/* ── Top Header Bar ─────────────────────────────────────────────── */}
+      {/* â”€â”€ Top Header Bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="rec-topbar">
         <div className="rec-topbar-left">
           <div className="rec-title-block">
@@ -5479,7 +5501,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               <h1 className="rec-page-title">Recruitment Console</h1>
               <div className="rec-live-status">
                 <span className="rec-live-dot" />
-                <span className="rec-live-text">Live · {visibleJobs.filter(j => j.status === 'Published' || (j.status as any) === 'OPEN' || !j.status).length} Active Positions · {unifiedCandidates.length} Candidates</span>
+                <span className="rec-live-text">Live Â· {visibleJobs.filter(j => j.status === 'Published' || (j.status as any) === 'OPEN' || !j.status).length} Active Positions Â· {unifiedCandidates.length} Candidates</span>
               </div>
             </div>
           </div>
@@ -5597,7 +5619,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         </div>
       </div>
 
-      {/* ── Top Navigation Tabs Strip ────────────────────────────────────── */}
+      {/* â”€â”€ Top Navigation Tabs Strip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div
         style={{
           display: 'flex',
@@ -5666,7 +5688,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
         })}
       </div>
 
-      {/* ── Tab Content ────────────────────────────────────────────────── */}
+      {/* â”€â”€ Tab Content â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <AnimatePresence mode="wait">
         {loading ? (
           <div className="flex flex-col items-center justify-center p-12 gap-2 text-slate-500">
@@ -5682,7 +5704,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
             transition={{ duration: 0.18 }}
             className="rec-content"
           >
-            {/* ════════════════ DASHBOARD ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• DASHBOARD â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'dashboard' && (
               <>
 
@@ -5804,7 +5826,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               </>
             )}
 
-            {/* ════════════════ STAGE 1: GOOGLE FORM APPLICATION ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE 1: GOOGLE FORM APPLICATION â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-1' && (
               <div className="rec-card" style={{ padding: '1.5rem', width: '100%', maxWidth: '1000px', margin: '0 auto' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.75rem', flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -5822,7 +5844,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                     <button
                       onClick={() => {
                         navigator.clipboard.writeText(googleFormUrl);
-                        alert('✅ Google Form link copied to clipboard!');
+                        alert('âœ… Google Form link copied to clipboard!');
                       }}
                       className="rec-btn-outline"
                       style={{ fontSize: '0.75rem', height: '34px', gap: '5px' }}
@@ -5859,12 +5881,12 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               </div>
             )}
 
-            {/* ════════════════ STAGE 2: JOB POSTING ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE 2: JOB POSTING â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-2' && (
               <div className="rec-card" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
 
 
-                {/* ── Official Google Form Recruitment Link Card ── */}
+                {/* â”€â”€ Official Google Form Recruitment Link Card â”€â”€ */}
                 <div style={{ background: 'linear-gradient(135deg, #f3e8ff 0%, #e0e7ff 100%)', border: '1px solid #c084fc', borderRadius: '0.85rem', padding: '1rem 1.25rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <div style={{ padding: '0.6rem', background: '#7c3aed', borderRadius: '0.5rem', color: '#fff', display: 'flex' }}>
@@ -5883,7 +5905,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                     <button
                       onClick={() => {
                         navigator.clipboard.writeText(googleFormUrl);
-                        alert('✅ Google Form link copied to clipboard!');
+                        alert('âœ… Google Form link copied to clipboard!');
                       }}
                       className="rec-btn-outline"
                       style={{ fontSize: '0.72rem', height: '32px', background: '#fff', borderColor: '#d8b4fe', color: '#7e22ce' }}
@@ -5902,7 +5924,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                   </div>
                 </div>
 
-                {/* ── Official Google Sheet Responses Link Card ── */}
+                {/* â”€â”€ Official Google Sheet Responses Link Card â”€â”€ */}
                 <div style={{ background: 'linear-gradient(135deg, #ecfdf5 0%, #e0f2fe 100%)', border: '1px solid #6ee7b7', borderRadius: '0.85rem', padding: '1rem 1.25rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <div style={{ padding: '0.6rem', background: '#059669', borderRadius: '0.5rem', color: '#fff', display: 'flex' }}>
@@ -5926,7 +5948,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                     <button
                       onClick={() => {
                         navigator.clipboard.writeText(googleSheetUrl);
-                        alert('✅ Google Sheet link copied to clipboard!');
+                        alert('âœ… Google Sheet link copied to clipboard!');
                       }}
                       className="rec-btn-outline"
                       style={{ fontSize: '0.72rem', height: '32px', background: '#fff', borderColor: '#a7f3d0', color: '#047857' }}
@@ -5945,7 +5967,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                   </div>
                 </div>
 
-                {/* ── Live Candidate Submissions Table (Scrollable) ── */}
+                {/* â”€â”€ Live Candidate Submissions Table (Scrollable) â”€â”€ */}
                 <div style={{ width: '100%', overflowX: 'scroll', overflowY: 'hidden', borderRadius: '0.75rem', border: '1px solid #6b21a8', background: '#ffffff', boxShadow: '0 2px 5px rgba(0,0,0,0.04)', marginBottom: '1.5rem', WebkitOverflowScrolling: 'touch' }}>
                   <table style={{ width: '100%', minWidth: '1650px', borderCollapse: 'collapse', fontSize: '0.75rem', fontFamily: 'sans-serif' }}>
                     <thead>
@@ -6086,10 +6108,10 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
 
 
 
-            {/* ════════════════ STAGE 3: APPLICATIONS & GOOGLE FORM RESPONSES ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE 3: APPLICATIONS & GOOGLE FORM RESPONSES â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-3' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                {/* ── Live Google Sheet Submissions Table Card ── */}
+                {/* â”€â”€ Live Google Sheet Submissions Table Card â”€â”€ */}
                 <div className="rec-card" style={{ padding: '1.5rem', width: '100%' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -6106,7 +6128,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                       <button
                         onClick={() => {
                           navigator.clipboard.writeText(googleSheetUrl);
-                          alert('✅ Google Sheet link copied to clipboard!');
+                          alert('âœ… Google Sheet link copied to clipboard!');
                         }}
                         className="rec-btn-outline"
                         style={{ fontSize: '0.75rem', height: '34px', gap: '5px' }}
@@ -6126,7 +6148,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                     </div>
                   </div>
 
-                  {/* ── Native Adjusted Table View (Full Column Widths, No Truncation) ── */}
+                  {/* â”€â”€ Native Adjusted Table View (Full Column Widths, No Truncation) â”€â”€ */}
                   <div style={{ width: '100%', overflowX: 'auto', borderRadius: '0.75rem', border: '1px solid #6b21a8', marginBottom: '1.25rem' }}>
                     <table style={{ width: '100%', minWidth: '1500px', borderCollapse: 'collapse', fontSize: '0.75rem', fontFamily: 'sans-serif' }}>
                       <thead>
@@ -6417,7 +6439,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                           return (
                                             <div key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.65rem', color: '#ef4444', fontWeight: 600 }}>
                                               <AlertTriangle className="h-3 w-3 text-amber-500 flex-shrink-0" />
-                                              <span>⚠️ File unavailable</span>
+                                              <span>âš ï¸ File unavailable</span>
                                             </div>
                                           );
                                         }
@@ -6457,7 +6479,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                                 style={{ background: 'transparent', border: 0, padding: 0, color: '#4f46e5', fontWeight: 700, cursor: 'pointer', fontSize: '0.62rem', textDecoration: 'none' }}
                                                 title="Open document in new tab"
                                               >
-                                                View ↗
+                                                View â†—
                                               </a>
 
                                               <span style={{ color: '#cbd5e1' }}>|</span>
@@ -6511,7 +6533,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               </div>
             )}
 
-            {/* ════════════════ STAGE 4: AI SCREENING ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE 4: AI SCREENING â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-4' && (
               <div className="rec-card" style={{ padding: '1.5rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1.5rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.75rem' }}>
@@ -6631,7 +6653,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               </div>
             )}
 
-            {/* ════════════════ STAGE 5: SHORTLISTING ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE 5: SHORTLISTING â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-5' && (() => {
               const map = new Map<string, Candidate>();
 
@@ -6847,7 +6869,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                 title="Skip Interview and move candidate directly to Document Verification"
                                 style={{ flex: 1, fontSize: '0.68rem', height: '30px', padding: '0 8px', color: '#4f46e5', borderColor: '#c7d2fe', background: '#eef2ff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontWeight: 700, borderRadius: '6px' }}
                               >
-                                <FastForward className="h-3.5 w-3.5" /> Skip to Docs →
+                                <FastForward className="h-3.5 w-3.5" /> Skip to Docs â†’
                               </button>
                               <button
                                 onClick={() => setInspectCandidate(c)}
@@ -6867,10 +6889,10 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               );
             })()}
 
-            {/* ════════════════ STAGE 6: INTERVIEWS (COMPACT UNIFIED DASHBOARD) ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE 6: INTERVIEWS (COMPACT UNIFIED DASHBOARD) â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-6' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                {/* ── Top Executive Summary Metric Cards (Compact) ── */}
+                {/* â”€â”€ Top Executive Summary Metric Cards (Compact) â”€â”€ */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
                   {/* Card 1: Total Scheduled Slots */}
                   <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '0.85rem', padding: '0.75rem 1rem', display: 'flex', alignItems: 'center', gap: '0.75rem', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
@@ -6928,7 +6950,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                   </div>
                 </div>
 
-                {/* ── 1. Scheduled Interviews Table Section (At Top) ── */}
+                {/* â”€â”€ 1. Scheduled Interviews Table Section (At Top) â”€â”€ */}
                 <div className="rec-card" style={{ padding: '1.25rem 1.5rem', background: '#ffffff', borderRadius: '1rem', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px -4px rgba(15, 23, 42, 0.04)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.85rem' }}>
                     <div>
@@ -7097,13 +7119,13 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                           }}
                                           title="Open directly in Microsoft Teams Desktop App (Joins as Admin/Organizer)"
                                         >
-                                          💻 Teams App
+                                          ðŸ’» Teams App
                                         </a>
                                       )}
                                       <button
                                         onClick={() => {
                                           navigator.clipboard.writeText(meetLink);
-                                          alert('✅ Meeting link copied to clipboard!');
+                                          alert('âœ… Meeting link copied to clipboard!');
                                         }}
                                         className="rec-btn-outline"
                                         style={{ height: '28px', width: '28px', padding: 0, borderRadius: '0.45rem', justifyContent: 'center', borderColor: '#cbd5e1', background: '#f8fafc' }}
@@ -7114,7 +7136,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                       <button
                                         onClick={() => {
                                           navigator.clipboard.writeText(getInterviewInvitationText(c));
-                                          alert('✅ Formatted VRPI Interview Invitation email copied to clipboard!');
+                                          alert('âœ… Formatted VRPI Interview Invitation email copied to clipboard!');
                                         }}
                                         className="rec-btn-outline"
                                         style={{ height: '28px', width: '28px', padding: 0, borderRadius: '0.45rem', justifyContent: 'center', borderColor: '#c7d2fe', background: '#eef2ff' }}
@@ -7171,7 +7193,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                   </div>
                 </div>
 
-                {/* ── 2. Compact Streamlined Calendar Container (Below Table) ── */}
+                {/* â”€â”€ 2. Compact Streamlined Calendar Container (Below Table) â”€â”€ */}
                 <div className="rec-card" style={{ padding: '1rem 1.25rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '1rem', boxShadow: '0 4px 15px rgba(15, 23, 42, 0.03)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -7254,7 +7276,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                     </div>
                   </div>
 
-                  {/* ── Compact Month Grid ── */}
+                  {/* â”€â”€ Compact Month Grid â”€â”€ */}
                   <div style={{ background: '#ffffff', borderRadius: '0.75rem', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
                     {/* Day Headers (Sun-Sat) */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 800, fontSize: '0.68rem', color: '#475569', padding: '6px 0', letterSpacing: '0.04em' }}>
@@ -7434,7 +7456,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                     >
                                       <Video className="h-2.5 w-2.5 flex-shrink-0" style={{ color: textCol }} />
                                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                        {cand.interviewTime || '11:30 AM'} · {cand.firstName}
+                                        {cand.interviewTime || '11:30 AM'} Â· {cand.firstName}
                                       </span>
                                     </div>
                                   );
@@ -7448,7 +7470,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                   </div>
                 </div>
 
-                {/* ════════════════ SCHEDULE INTERVIEW SLOT MODAL (LANDSCAPE) ════════════════ */}
+                {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• SCHEDULE INTERVIEW SLOT MODAL (LANDSCAPE) â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
                 {showScheduleModal && (
                   <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.75)', backdropFilter: 'blur(8px)', zIndex: 99999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
                     <div style={{ background: '#ffffff', borderRadius: '1.25rem', width: '100%', maxWidth: '940px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)', overflow: 'hidden', border: '1px solid #e2e8f0', animation: 'fadeIn 0.2s ease-out' }}>
@@ -7467,7 +7489,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                           onClick={() => setShowScheduleModal(false)}
                           style={{ background: 'rgba(255, 255, 255, 0.2)', border: 0, color: '#fff', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem', fontWeight: 800, transition: 'all 0.2s' }}
                         >
-                          ✕
+                          âœ•
                         </button>
                       </div>
 
@@ -7485,7 +7507,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                                 {slotsOnDate.map(cand => (
                                   <span key={cand.id} style={{ background: '#fff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #d8b4fe', fontWeight: 700, color: '#0f172a', fontSize: '0.7rem' }}>
-                                    {cand.interviewTime || '11:30 AM'} · {cand.firstName} {cand.lastName} ({cand.interviewType || 'HR'})
+                                    {cand.interviewTime || '11:30 AM'} Â· {cand.firstName} {cand.lastName} ({cand.interviewType || 'HR'})
                                   </span>
                                 ))}
                               </div>
@@ -7496,7 +7518,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                         {/* Landscape 2-Column Grid */}
                         <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '1.5rem', alignItems: 'start' }}>
 
-                          {/* ── LEFT COLUMN: Candidate & Timing Details ── */}
+                          {/* â”€â”€ LEFT COLUMN: Candidate & Timing Details â”€â”€ */}
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
                             <div style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '0.4rem', fontWeight: 800, fontSize: '0.82rem', color: '#4f46e5', display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <span>1. Candidate & Interview Schedule</span>
@@ -7717,12 +7739,12 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                       </select>
                                       {isSelectedSlotConflict && conflictingCand && (
                                         <p style={{ fontSize: '0.68rem', color: '#dc2626', fontWeight: 800, margin: '4px 0 0 0' }}>
-                                          ⚠️ Slot "{interviewForm.time}" is already BOOKED for {conflictingCand.firstName} {conflictingCand.lastName}. Please select an open slot from the list above.
+                                          âš ï¸ Slot "{interviewForm.time}" is already BOOKED for {conflictingCand.firstName} {conflictingCand.lastName}. Please select an open slot from the list above.
                                         </p>
                                       )}
                                       {bookedSlotsMap.size > 0 && !isSelectedSlotConflict && (
                                         <p style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600, margin: '4px 0 0 0' }}>
-                                          🔒 {bookedSlotsMap.size} booked slot{bookedSlotsMap.size > 1 ? 's' : ''} on {normFormDate} hidden to prevent duplicate bookings.
+                                          ðŸ”’ {bookedSlotsMap.size} booked slot{bookedSlotsMap.size > 1 ? 's' : ''} on {normFormDate} hidden to prevent duplicate bookings.
                                         </p>
                                       )}
                                     </div>
@@ -7764,7 +7786,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                             </div>
                           </div>
 
-                          {/* ── RIGHT COLUMN: Tagged Emails & Meeting Video URL ── */}
+                          {/* â”€â”€ RIGHT COLUMN: Tagged Emails & Meeting Video URL â”€â”€ */}
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
                             <div style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '0.4rem', fontWeight: 800, fontSize: '0.82rem', color: '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                               <span>2. Video Meeting & Tagged Notifications</span>
@@ -7798,7 +7820,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                         border: '1px solid #ddd6fe'
                                       }}
                                     >
-                                      ✉️ {email}
+                                      âœ‰ï¸ {email}
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -7809,7 +7831,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                         }}
                                         style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#7c3aed', fontWeight: 800, padding: 0, fontSize: '0.72rem' }}
                                       >
-                                        ✕
+                                        âœ•
                                       </button>
                                     </span>
                                   ))
@@ -7879,7 +7901,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                         }}
                                         title="Test in web browser"
                                       >
-                                        🌐 Test Web
+                                        ðŸŒ Test Web
                                       </a>
                                       {interviewForm.link.includes('teams.microsoft.com') && (
                                         <a
@@ -7899,7 +7921,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                           }}
                                           title="Open directly in Microsoft Teams Desktop App (Authenticates with your Admin Account)"
                                         >
-                                          💻 Teams App (Admin)
+                                          ðŸ’» Teams App (Admin)
                                         </a>
                                       )}
                                     </>
@@ -7923,7 +7945,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                       }}
                                       title="Fill your saved default Admin Teams room link"
                                     >
-                                      📌 Use My Admin Room
+                                      ðŸ“Œ Use My Admin Room
                                     </button>
                                   )}
                                   <button
@@ -7952,7 +7974,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                     }}
                                     title="Generate or refresh instant interview meeting room"
                                   >
-                                    {isGeneratingTeamsLink ? '⏳ Creating...' : '✨ Create / Refresh'}
+                                    {isGeneratingTeamsLink ? 'â³ Creating...' : 'âœ¨ Create / Refresh'}
                                   </button>
                                 </div>
                               </div>
@@ -7969,14 +7991,14 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '4px', flexWrap: 'wrap', gap: '6px' }}>
                                 <p style={{ margin: 0, fontSize: '0.68rem', color: '#64748b' }}>
-                                  💡 This link is included in the candidate's invitation email and calendar invite.
+                                  ðŸ’¡ This link is included in the candidate's invitation email and calendar invite.
                                 </p>
                                 {interviewForm.link && (
                                   <button
                                     type="button"
                                     onClick={() => {
                                       saveAdminDefaultTeamsLink(interviewForm.link);
-                                      alert('✅ Saved as your Default Admin Teams Meeting Link! It will automatically load for future interviews.');
+                                      alert('âœ… Saved as your Default Admin Teams Meeting Link! It will automatically load for future interviews.');
                                     }}
                                     style={{
                                       background: 'transparent',
@@ -7989,7 +8011,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                       padding: 0
                                     }}
                                   >
-                                    💾 Save as Default Admin Link
+                                    ðŸ’¾ Save as Default Admin Link
                                   </button>
                                 )}
                               </div>
@@ -7997,10 +8019,10 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                               {/* Admin Host Guide Callout */}
                               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '0.65rem', padding: '0.6rem 0.8rem', fontSize: '0.7rem', color: '#334155', marginTop: '6px' }}>
                                 <div style={{ fontWeight: 800, color: '#1e293b', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
-                                  <span>👑 How to Join as Admin / Host (Not as Guest):</span>
+                                  <span>ðŸ‘‘ How to Join as Admin / Host (Not as Guest):</span>
                                 </div>
                                 <ul style={{ margin: 0, paddingLeft: '1.1rem', lineHeight: '1.45', color: '#475569' }}>
-                                  <li><strong>Teams App:</strong> Click <em>"💻 Teams App (Admin)"</em> to open the desktop app directly with your signed-in admin account.</li>
+                                  <li><strong>Teams App:</strong> Click <em>"ðŸ’» Teams App (Admin)"</em> to open the desktop app directly with your signed-in admin account.</li>
                                   <li><strong>Custom / Recurring Room:</strong> Paste your real Teams / Outlook meeting link above and click <em>"Save as Default Admin Link"</em>.</li>
                                   <li><strong>In Browser:</strong> If joining on the web, click <em>"Sign in"</em> with your admin email instead of typing your name to join as guest.</li>
                                 </ul>
@@ -8017,7 +8039,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                 style={{ width: '16px', height: '16px', accentColor: '#4f46e5', cursor: 'pointer' }}
                               />
                               <label htmlFor="sendEmailInviteCheckbox" style={{ fontSize: '0.72rem', color: '#1e293b', fontWeight: 600, cursor: 'pointer', margin: 0, lineHeight: 1.3 }}>
-                                📧 Auto-send video meeting invites & calendar (.ics) to Candidate, Panel & Tagged Emails
+                                ðŸ“§ Auto-send video meeting invites & calendar (.ics) to Candidate, Panel & Tagged Emails
                               </label>
                             </div>
 
@@ -8088,7 +8110,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               </div>
             )}
 
-            {/* ════════════════ STAGE 8: DOCUMENTS (STAGE 4: DOCUMENT REQUESTS & PORTAL) ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE 8: DOCUMENTS (STAGE 4: DOCUMENT REQUESTS & PORTAL) â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-8' && (() => {
               // 1. Pipeline candidates in 'Documents' stage
               const docsMap = new Map<string, Candidate>();
@@ -8214,7 +8236,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                           type="button"
                           onClick={() => {
                             navigator.clipboard.writeText(googleDocUploadFormUrl);
-                            alert('📋 Document Upload Google Form link copied to clipboard!');
+                            alert('ðŸ“‹ Document Upload Google Form link copied to clipboard!');
                           }}
                           className="rec-btn-outline"
                           style={{ fontSize: '0.72rem', height: '32px', padding: '0 12px', gap: '6px', color: '#2563eb', borderColor: '#bfdbfe', background: '#eff6ff', fontWeight: 700 }}
@@ -8238,7 +8260,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                           className="rec-btn-primary"
                           style={{ fontSize: '0.72rem', height: '32px', padding: '0 14px', gap: '6px', background: '#10b981', color: '#fff', fontWeight: 700 }}
                         >
-                          <FileCheck className="h-3.5 w-3.5" /> Go to Documents Received ({receivedCount}) →
+                          <FileCheck className="h-3.5 w-3.5" /> Go to Documents Received ({receivedCount}) â†’
                         </button>
                       </div>
                     </div>
@@ -8279,12 +8301,12 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                           className="rec-btn-outline"
                           style={{ fontSize: '0.72rem', height: '30px', padding: '0 12px', gap: '6px', color: '#059669', borderColor: '#a7f3d0', background: '#ecfdf5', fontWeight: 700 }}
                         >
-                          <FileCheck className="h-3.5 w-3.5" /> View All Received Documents ({receivedCount}) →
+                          <FileCheck className="h-3.5 w-3.5" /> View All Received Documents ({receivedCount}) â†’
                         </button>
                       </div>
                     </div>
 
-                    {/* ─── Sub-tabs: Pending (Send) | Completed (Sent) | All ─── */}
+                    {/* â”€â”€â”€ Sub-tabs: Pending (Send) | Completed (Sent) | All â”€â”€â”€ */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '12px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '5px', background: '#f8fafc', borderRadius: '12px', width: 'fit-content', border: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
                         <button
@@ -8457,11 +8479,11 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                 </div>
                                 {isDocEmailSent || hasSubmitted ? (
                                   <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '3px 8px', borderRadius: '99px', background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                    ✓ Submitted
+                                    âœ“ Submitted
                                   </span>
                                 ) : (
                                   <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '3px 8px', borderRadius: '99px', background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                    ⏳ Pending Upload
+                                    â³ Pending Upload
                                   </span>
                                 )}
                               </div>
@@ -8651,7 +8673,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                   className="rec-btn-primary"
                                   style={{ fontSize: '0.68rem', height: '28px', padding: '0 10px', gap: '4px', background: '#10b981', color: '#ffffff', fontWeight: 700, marginLeft: 'auto' }}
                                 >
-                                  <FileCheck className="h-3 w-3" /> View Proofs →
+                                  <FileCheck className="h-3 w-3" /> View Proofs â†’
                                 </button>
                               </div>
                             </div>
@@ -8664,7 +8686,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               );
             })()}
 
-            {/* ════════════════ STAGE 5: DOCUMENTS RECEIVED (LIVE VERIFICATION & AUDIT) ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE 5: DOCUMENTS RECEIVED (LIVE VERIFICATION & AUDIT) â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-documents-received' && (() => {
               const map = new Map<string, Candidate>();
 
@@ -8919,7 +8941,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
                                       <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>#{code}</span>
                                       {timestamp && (
-                                        <span style={{ fontSize: '0.66rem', color: '#94a3b8' }}>• {timestamp}</span>
+                                        <span style={{ fontSize: '0.66rem', color: '#94a3b8' }}>â€¢ {timestamp}</span>
                                       )}
                                     </div>
                                   </div>
@@ -8941,13 +8963,13 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                         style={{ fontSize: '0.60rem', fontWeight: 700, padding: '2px 6px', borderRadius: '6px', background: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1', cursor: 'pointer' }}
                                         title="Mark as pending / unverify"
                                       >
-                                        ↩ Pending
+                                        â†© Pending
                                       </button>
                                     </div>
                                   ) : (
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                       <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '3px 8px', borderRadius: '99px', background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>
-                                        ● Pending
+                                        â— Pending
                                       </span>
                                       <button
                                         type="button"
@@ -9075,7 +9097,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                         <CheckCircle className="h-5 w-5" />
                                       </div>
                                       <div>
-                                        <div style={{ fontSize: '0.80rem', fontWeight: 800, color: '#065f46' }}>✓ Credentials &amp; KYC Proofs Verified</div>
+                                        <div style={{ fontSize: '0.80rem', fontWeight: 800, color: '#065f46' }}>âœ“ Credentials &amp; KYC Proofs Verified</div>
                                         <div style={{ fontSize: '0.68rem', color: '#047857' }}>Candidate is verified in Stage 5. Ready for Stage 6 Call Letter.</div>
                                       </div>
                                     </div>
@@ -9087,7 +9109,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                         style={{ height: '34px', padding: '0 12px', fontSize: '0.74rem', background: '#059669', color: '#fff', fontWeight: 700, borderRadius: '6px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                                         title="Move candidate to Stage 6: Call Letter"
                                       >
-                                        <UserCheck className="h-4 w-4" /> Move to Call Letter Stage →
+                                        <UserCheck className="h-4 w-4" /> Move to Call Letter Stage â†’
                                       </button>
                                       <button
                                         type="button"
@@ -9096,7 +9118,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                         style={{ height: '34px', padding: '0 10px', fontSize: '0.72rem', color: '#dc2626', borderColor: '#fca5a5', background: '#ffffff', fontWeight: 600, borderRadius: '6px' }}
                                         title="Revert verification back to pending"
                                       >
-                                        ↩ Move to Pending
+                                        â†© Move to Pending
                                       </button>
                                     </div>
                                   </div>
@@ -9138,7 +9160,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                         }}
                                         title="Verify and immediately transition candidate to Stage 6: Call Letter"
                                       >
-                                        <UserCheck className="h-4.5 w-4.5" /> Verify &amp; Move to Call Letter →
+                                        <UserCheck className="h-4.5 w-4.5" /> Verify &amp; Move to Call Letter â†’
                                       </button>
                                     </div>
                                     <p style={{ fontSize: '0.65rem', color: '#64748b', textAlign: 'center', margin: '4px 0 0 0' }}>
@@ -9157,7 +9179,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               );
             })()}
 
-            {/* ════════════════ STAGE CALL LETTER: STAGE 5 (NEW STEP BETWEEN DOCUMENTS & OFFER) ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE CALL LETTER: STAGE 5 (NEW STEP BETWEEN DOCUMENTS & OFFER) â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-call-letter' && (() => {
               const callLetterCandidates = candidates.filter(c => {
                 const emailKey = (c.email || '').toLowerCase().trim();
@@ -9376,7 +9398,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                       <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>{c.customName || `${c.firstName} ${c.lastName}`}</h3>
                                       {isJustAdded && (
                                         <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px', background: '#ecfdf5', color: '#047857', border: '1px solid #6ee7b7' }}>
-                                          ★ ON TOP
+                                          â˜… ON TOP
                                         </span>
                                       )}
                                     </div>
@@ -9387,7 +9409,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                   'px-2.5 py-1 rounded-full text-[10px] font-bold border uppercase tracking-wider',
                                   isSent ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
                                 )}>
-                                  {isSent ? '✓ CALL LETTER SENT' : 'PENDING DISPATCH'}
+                                  {isSent ? 'âœ“ CALL LETTER SENT' : 'PENDING DISPATCH'}
                                 </span>
                               </div>
 
@@ -9396,11 +9418,11 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', borderBottom: '1px dashed #e2e8f0', paddingBottom: '6px', flexWrap: 'wrap', gap: '4px' }}>
                                   <div style={{ display: 'flex', gap: '8px', color: '#64748b' }}>
                                     <span>Email: <strong style={{ color: '#0f172a' }}>{c.email}</strong></span>
-                                    <span>·</span>
+                                    <span>Â·</span>
                                     <span>Phone: <strong style={{ color: '#0f172a' }}>{c.phone || 'N/A'}</strong></span>
                                   </div>
                                   <span style={{ color: '#059669', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                    <CheckCircle className="h-3.5 w-3.5" /> KYC Verified ✓
+                                    <CheckCircle className="h-3.5 w-3.5" /> KYC Verified âœ“
                                   </span>
                                 </div>
 
@@ -9574,7 +9596,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                       fontSize: '0.75rem'
                                     }}
                                   >
-                                    <Inbox className="h-4 w-4" /> Move to Received Call Letter →
+                                    <Inbox className="h-4 w-4" /> Move to Received Call Letter â†’
                                   </button>
                                   <button
                                     type="button"
@@ -9608,7 +9630,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               );
             })()}
 
-            {/* ════════════════ STAGE 6: RECEIVED CALL LETTER (NEW STEP BETWEEN CALL LETTER & OFFER) ════════════════ */}
+            {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• STAGE 6: RECEIVED CALL LETTER (NEW STEP BETWEEN CALL LETTER & OFFER) â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
             {activeTab === 'stage-received-call-letter' && (() => {
               const storedOffer = getStoredOfferCandidates();
 
@@ -10336,6 +10358,8 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                         };
                       });
                       setPreviewOfferWithTraining(candForm.includeTraining !== false);
+                      setPreviewOfferIsInternship(candForm.offerMode === 'INTERNSHIP');
+                      setPreviewOfferPage(1);
                       setPreviewOfferCandidate(latestCand);
                     };
 
@@ -10524,29 +10548,28 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                               />
                             </div>
 
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                            <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '2px' }}>
                               <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#334155' }}>
                                 Offer Compensation Model:
                               </span>
-                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                                 <button
                                   type="button"
                                   disabled={isLocked}
-                                  onClick={() => handleUpdateCandidateOfferForm(c.id, c.email, { includeTraining: true })}
+                                  onClick={() => handleUpdateCandidateOfferForm(c.id, c.email, { includeTraining: true, offerMode: 'TRAINING_20K' })}
                                   style={{
-                                    height: '30px',
-                                    padding: '2px 8px',
-                                    fontSize: '0.68rem',
-                                    borderRadius: '6px',
-                                    border: (candForm.includeTraining !== false) ? '1.5px solid #f97316' : '1px solid #cbd5e1',
-                                    background: (candForm.includeTraining !== false) ? '#fff7ed' : '#ffffff',
-                                    color: (candForm.includeTraining !== false) ? '#ea580c' : '#64748b',
+                                    flex: '1 1 150px',
+                                    height: '34px',
+                                    padding: '4px 12px',
+                                    fontSize: '0.72rem',
+                                    borderRadius: '7px',
+                                    border: (candForm.offerMode !== 'INTERNSHIP' && candForm.includeTraining !== false) ? '1.5px solid #f97316' : '1px solid #cbd5e1',
+                                    background: (candForm.offerMode !== 'INTERNSHIP' && candForm.includeTraining !== false) ? '#fff7ed' : '#ffffff',
+                                    color: (candForm.offerMode !== 'INTERNSHIP' && candForm.includeTraining !== false) ? '#ea580c' : '#64748b',
                                     cursor: isLocked ? 'not-allowed' : 'pointer',
                                     textAlign: 'center',
                                     fontWeight: 700,
                                     whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis'
                                   }}
                                   title="INR 20K during 3-6m training"
                                 >
@@ -10555,31 +10578,278 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                 <button
                                   type="button"
                                   disabled={isLocked}
-                                  onClick={() => handleUpdateCandidateOfferForm(c.id, c.email, { includeTraining: false })}
+                                  onClick={() => handleUpdateCandidateOfferForm(c.id, c.email, { includeTraining: false, offerMode: 'WITHOUT_TRAINING' })}
                                   style={{
-                                    height: '30px',
-                                    padding: '2px 8px',
-                                    fontSize: '0.68rem',
-                                    borderRadius: '6px',
-                                    border: (candForm.includeTraining === false) ? '1.5px solid #3b82f6' : '1px solid #cbd5e1',
-                                    background: (candForm.includeTraining === false) ? '#eff6ff' : '#ffffff',
-                                    color: (candForm.includeTraining === false) ? '#2563eb' : '#64748b',
+                                    flex: '1 1 150px',
+                                    height: '34px',
+                                    padding: '4px 12px',
+                                    fontSize: '0.72rem',
+                                    borderRadius: '7px',
+                                    border: (candForm.offerMode !== 'INTERNSHIP' && candForm.includeTraining === false) ? '1.5px solid #3b82f6' : '1px solid #cbd5e1',
+                                    background: (candForm.offerMode !== 'INTERNSHIP' && candForm.includeTraining === false) ? '#eff6ff' : '#ffffff',
+                                    color: (candForm.offerMode !== 'INTERNSHIP' && candForm.includeTraining === false) ? '#2563eb' : '#64748b',
                                     cursor: isLocked ? 'not-allowed' : 'pointer',
                                     textAlign: 'center',
                                     fontWeight: 700,
                                     whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis'
                                   }}
                                   title="Direct Annual Compensation"
                                 >
                                   ✓ Without Training
                                 </button>
+                                <button
+                                  type="button"
+                                  disabled={isLocked}
+                                  onClick={() => handleUpdateCandidateOfferForm(c.id, c.email, { offerMode: 'INTERNSHIP' })}
+                                  style={{
+                                    flex: '1 1 140px',
+                                    height: '34px',
+                                    padding: '4px 12px',
+                                    fontSize: '0.72rem',
+                                    borderRadius: '7px',
+                                    border: candForm.offerMode === 'INTERNSHIP' ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                    background: candForm.offerMode === 'INTERNSHIP' ? '#f5f3ff' : '#ffffff',
+                                    color: candForm.offerMode === 'INTERNSHIP' ? '#6d28d9' : '#64748b',
+                                    cursor: isLocked ? 'not-allowed' : 'pointer',
+                                    textAlign: 'center',
+                                    fontWeight: 700,
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                  title="VR PI Tech Solutions Internship Offer Letter"
+                                >
+                                  🎓 Internship
+                                </button>
                               </div>
                             </div>
                           </div>
 
-                          {/* ── Salary & Deductions Interactive Calculation Table (Editable & Reference Styled) ── */}
+                          {candForm.offerMode === 'INTERNSHIP' ? (() => {
+                            const internData: InternshipOfferData = {
+                              ...DEFAULT_INTERNSHIP_DATA,
+                              ...(candForm.internshipDetails || {}),
+                              candidateName: candName,
+                              referenceNo: referenceNo,
+                              offerDate: format(new Date(), 'dd MMMM yyyy'),
+                              positionTitle: candForm.internshipDetails?.positionTitle || designation || DEFAULT_INTERNSHIP_DATA.positionTitle,
+                            };
+                            const isEditingIntern = !!editingInternshipIds[c.id];
+                            const updateInternField = (field: keyof InternshipOfferData, val: string) => {
+                              handleUpdateCandidateOfferForm(c.id, c.email, {
+                                internshipDetails: {
+                                  ...(candForm.internshipDetails || {}),
+                                  [field]: val,
+                                },
+                              });
+                            };
+                            const setInternPaidMode = (unpaid: boolean) => {
+                              const cur = candForm.internshipDetails || {};
+                              handleUpdateCandidateOfferForm(c.id, c.email, {
+                                internshipDetails: {
+                                  ...cur,
+                                  isUnpaid: unpaid,
+                                  stipend: unpaid
+                                    ? (!cur.stipend || cur.stipend === DEFAULT_INTERNSHIP_DATA.stipend ? 'Unpaid (No Stipend)' : cur.stipend)
+                                    : (!cur.stipend || cur.stipend === 'Unpaid (No Stipend)' ? DEFAULT_INTERNSHIP_DATA.stipend : cur.stipend),
+                                  incentives: unpaid
+                                    ? (!cur.incentives || cur.incentives === DEFAULT_INTERNSHIP_DATA.incentives ? 'N/A' : cur.incentives)
+                                    : (!cur.incentives || cur.incentives === 'N/A' ? DEFAULT_INTERNSHIP_DATA.incentives : cur.incentives),
+                                },
+                              });
+                            };
+                            const internFields: Array<{ key: keyof InternshipOfferData; label: string }> = [
+                              { key: 'positionTitle', label: 'Position / Title' },
+                              { key: 'dateOfJoining', label: 'Date of Joining' },
+                              { key: 'trainingPeriod', label: 'Training Period' },
+                              { key: 'ojtStartDate', label: 'OJT Start Date' },
+                              { key: 'ojtEndDate', label: 'OJT End Date' },
+                              { key: 'workingHours', label: 'Working Hours' },
+                              { key: 'paperConversion', label: 'Paper Conversion' },
+                              { key: 'stipend', label: 'Stipend' },
+                              { key: 'incentives', label: 'Incentives' },
+                              { key: 'ppoOffer', label: 'Pre-Placement Offer (PPO)' },
+                            ];
+                            return (
+                              <div style={{ background: '#ffffff', border: '1px solid #ddd6fe', borderRadius: '10px', padding: '12px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#4c1d95', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
+                                    VR PI INTERNSHIP OFFER DETAILS
+                                  </span>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                    <div style={{ display: 'inline-flex', background: '#e2e8f0', borderRadius: '6px', padding: '2px' }}>
+                                      <button
+                                        type="button"
+                                        disabled={isLocked}
+                                        onClick={() => setInternPaidMode(false)}
+                                        style={{
+                                          padding: '3px 9px', fontSize: '0.68rem', fontWeight: 700, borderRadius: '4px', border: 'none', cursor: isLocked ? 'not-allowed' : 'pointer',
+                                          background: !internData.isUnpaid ? '#7c3aed' : 'transparent',
+                                          color: !internData.isUnpaid ? '#fff' : '#475569',
+                                        }}
+                                      >
+                                        Paid
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isLocked}
+                                        onClick={() => setInternPaidMode(true)}
+                                        style={{
+                                          padding: '3px 9px', fontSize: '0.68rem', fontWeight: 700, borderRadius: '4px', border: 'none', cursor: isLocked ? 'not-allowed' : 'pointer',
+                                          background: internData.isUnpaid ? '#f59e0b' : 'transparent',
+                                          color: internData.isUnpaid ? '#fff' : '#475569',
+                                        }}
+                                      >
+                                        Unpaid
+                                      </button>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      disabled={isLocked}
+                                      onClick={() => setEditingInternshipIds(prev => ({ ...prev, [c.id]: !prev[c.id] }))}
+                                      style={{
+                                        background: isEditingIntern ? '#dcfce7' : '#f5f3ff',
+                                        border: `1px solid ${isEditingIntern ? '#86efac' : '#ddd6fe'}`,
+                                        color: isEditingIntern ? '#166534' : '#6d28d9',
+                                        borderRadius: '6px',
+                                        padding: '4px 10px',
+                                        fontSize: '0.74rem',
+                                        fontWeight: 700,
+                                        cursor: isLocked ? 'not-allowed' : 'pointer',
+                                      }}
+                                    >
+                                      {isEditingIntern ? '✓ Done Editing' : '✏️ Edit Details'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const latestCand: Candidate = {
+                                          ...c,
+                                          customName: candName,
+                                          callLetterDesignation: designation,
+                                          callLetterReferenceNo: referenceNo,
+                                          offerJoiningDate: joiningDate,
+                                          callLetterVenue: venue,
+                                        };
+                                        triggerPreviewModal(latestCand);
+                                      }}
+                                      style={{
+                                        background: '#eff6ff',
+                                        border: '1px solid #bfdbfe',
+                                        color: '#2563eb',
+                                        borderRadius: '6px',
+                                        padding: '4px 10px',
+                                        fontSize: '0.74rem',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                      }}
+                                    >
+                                      <Eye className="h-3.5 w-3.5" /> Preview
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {isEditingIntern ? (
+                                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                                    <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 8px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                                      <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#334155' }}>Office Location (Letterhead):</span>
+                                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                        <button
+                                          type="button"
+                                          onClick={() => updateInternField('officeLocation', VRPI_LOCATIONS.WANAPARTHY)}
+                                          style={{
+                                            padding: '4px 10px', fontSize: '0.68rem', fontWeight: 700, borderRadius: '5px', cursor: 'pointer',
+                                            border: (internData.officeLocation || VRPI_LOCATIONS.WANAPARTHY) === VRPI_LOCATIONS.WANAPARTHY ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                            background: (internData.officeLocation || VRPI_LOCATIONS.WANAPARTHY) === VRPI_LOCATIONS.WANAPARTHY ? '#f5f3ff' : '#fff',
+                                            color: (internData.officeLocation || VRPI_LOCATIONS.WANAPARTHY) === VRPI_LOCATIONS.WANAPARTHY ? '#6d28d9' : '#475569',
+                                          }}
+                                        >
+                                          Wanaparthy (HQ)
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => updateInternField('officeLocation', VRPI_LOCATIONS.HYDERABAD)}
+                                          style={{
+                                            padding: '4px 10px', fontSize: '0.68rem', fontWeight: 700, borderRadius: '5px', cursor: 'pointer',
+                                            border: internData.officeLocation === VRPI_LOCATIONS.HYDERABAD ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                            background: internData.officeLocation === VRPI_LOCATIONS.HYDERABAD ? '#f5f3ff' : '#fff',
+                                            color: internData.officeLocation === VRPI_LOCATIONS.HYDERABAD ? '#6d28d9' : '#475569',
+                                          }}
+                                        >
+                                          Hyderabad (Gachibowli)
+                                        </button>
+                                      </div>
+                                      <input
+                                        type="text"
+                                        value={internData.officeLocation || ''}
+                                        onChange={e => updateInternField('officeLocation', e.target.value)}
+                                        placeholder="Custom office address..."
+                                        className="rec-search-input"
+                                        style={{ width: '100%', paddingLeft: '0.6rem', height: '28px', fontSize: '0.74rem', background: '#ffffff', marginTop: '2px' }}
+                                      />
+                                    </div>
+                                    {internFields.map(f => (
+                                      <label key={f.key} style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.68rem', fontWeight: 700, color: '#334155' }}>
+                                        {f.label}
+                                        <input
+                                          type="text"
+                                          value={String(internData[f.key] ?? '')}
+                                          onChange={e => updateInternField(f.key, e.target.value)}
+                                          className="rec-search-input"
+                                          style={{ width: '100%', paddingLeft: '0.6rem', height: '30px', fontSize: '0.76rem', background: '#ffffff' }}
+                                        />
+                                      </label>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', padding: '6px 8px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
+                                      <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#475569' }}>Location:</span>
+                                      <div style={{ display: 'flex', gap: '5px' }}>
+                                        <button
+                                          type="button"
+                                          disabled={isLocked}
+                                          onClick={() => updateInternField('officeLocation', VRPI_LOCATIONS.WANAPARTHY)}
+                                          style={{
+                                            padding: '3px 9px', fontSize: '0.67rem', fontWeight: 700, borderRadius: '5px', cursor: isLocked ? 'not-allowed' : 'pointer',
+                                            border: (internData.officeLocation || VRPI_LOCATIONS.WANAPARTHY) === VRPI_LOCATIONS.WANAPARTHY ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                            background: (internData.officeLocation || VRPI_LOCATIONS.WANAPARTHY) === VRPI_LOCATIONS.WANAPARTHY ? '#f5f3ff' : '#fff',
+                                            color: (internData.officeLocation || VRPI_LOCATIONS.WANAPARTHY) === VRPI_LOCATIONS.WANAPARTHY ? '#6d28d9' : '#475569',
+                                          }}
+                                        >
+                                          Wanaparthy (HQ)
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={isLocked}
+                                          onClick={() => updateInternField('officeLocation', VRPI_LOCATIONS.HYDERABAD)}
+                                          style={{
+                                            padding: '3px 9px', fontSize: '0.67rem', fontWeight: 700, borderRadius: '5px', cursor: isLocked ? 'not-allowed' : 'pointer',
+                                            border: internData.officeLocation === VRPI_LOCATIONS.HYDERABAD ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                            background: internData.officeLocation === VRPI_LOCATIONS.HYDERABAD ? '#f5f3ff' : '#fff',
+                                            color: internData.officeLocation === VRPI_LOCATIONS.HYDERABAD ? '#6d28d9' : '#475569',
+                                          }}
+                                        >
+                                          Hyderabad (Gachibowli)
+                                        </button>
+                                      </div>
+                                    </div>
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
+                                      <tbody>
+                                        {internFields.map(f => (
+                                          <tr key={f.key}>
+                                            <td style={{ width: '36%', padding: '4px 8px', border: '1px solid #e2e8f0', background: '#f8fafc', fontWeight: 700, color: '#334155' }}>{f.label}</td>
+                                            <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: '#0f172a', fontWeight: 600 }}>{internData[f.key]}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })() : (
                           <div>
                             {/* Table Header Bar & Edit Breakdown Controls */}
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
@@ -11488,6 +11758,7 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                               </div>
                             </div>
                           </div>
+                          )}
 
                           {/* Actions or Simulation */}
                           {c.offerStatus !== 'SENT' ? (
@@ -14008,145 +14279,234 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 10 }}
               className="rec-modal"
-              style={{ maxWidth: '800px', width: '100%', maxHeight: '92vh', display: 'flex', flexDirection: 'column', borderRadius: '1.25rem', overflow: 'hidden', boxShadow: '0 25px 60px -15px rgba(0,0,0,0.3)' }}
+              style={{ maxWidth: '940px', width: '100%', maxHeight: '92vh', display: 'flex', flexDirection: 'column', borderRadius: '1.1rem', overflow: 'hidden', boxShadow: '0 25px 60px -15px rgba(0,0,0,0.35)' }}
               onClick={e => e.stopPropagation()}
             >
               {/* Modal Top Bar */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.85rem 1.25rem', background: '#0f172a', color: '#fff', borderBottom: '1px solid #1e293b' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <Award className="h-5 w-5 text-orange-400" />
-                  <div>
-                    <span style={{ fontSize: '0.92rem', fontWeight: 800 }}>Official Offer Letter &amp; Employment Agreement</span>
-                    <span style={{ fontSize: '0.72rem', color: '#94a3b8', marginLeft: '8px', padding: '2px 8px', background: 'rgba(255,255,255,0.1)', borderRadius: '12px' }}>14 Pages Document</span>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {/* View Mode switcher */}
-                  <div style={{ display: 'flex', background: '#1e293b', borderRadius: '6px', padding: '2px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewOfferMode('all')}
-                      style={{
-                        padding: '4px 10px',
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        borderRadius: '4px',
-                        border: 'none',
-                        background: previewOfferMode === 'all' ? '#f97316' : 'transparent',
-                        color: previewOfferMode === 'all' ? '#fff' : '#94a3b8',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      All Pages (1-14)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewOfferMode('single')}
-                      style={{
-                        padding: '4px 10px',
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        borderRadius: '4px',
-                        border: 'none',
-                        background: previewOfferMode === 'single' ? '#f97316' : 'transparent',
-                        color: previewOfferMode === 'single' ? '#fff' : '#94a3b8',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Page by Page
-                    </button>
-                  </div>
-
-                  {previewOfferMode === 'single' && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#1e293b', padding: '2px 6px', borderRadius: '6px' }}>
-                      <button
-                        type="button"
-                        disabled={previewOfferPage <= 1}
-                        onClick={() => setPreviewOfferPage(p => Math.max(1, p - 1))}
-                        style={{ border: 'none', background: 'transparent', color: previewOfferPage <= 1 ? '#475569' : '#fff', cursor: previewOfferPage <= 1 ? 'not-allowed' : 'pointer', padding: '2px 4px' }}
-                      >
-                        ◀
-                      </button>
-                      <select
-                        value={previewOfferPage}
-                        onChange={(e) => setPreviewOfferPage(Number(e.target.value))}
-                        style={{ background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', borderRadius: '4px', fontSize: '0.72rem', padding: '2px 4px' }}
-                      >
-                        {Array.from({ length: 14 }, (_, i) => i + 1).map(num => (
-                          <option key={num} value={num}>Page {num} of 14</option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        disabled={previewOfferPage >= 14}
-                        onClick={() => setPreviewOfferPage(p => Math.min(14, p + 1))}
-                        style={{ border: 'none', background: 'transparent', color: previewOfferPage >= 14 ? '#475569' : '#fff', cursor: previewOfferPage >= 14 ? 'not-allowed' : 'pointer', padding: '2px 4px' }}
-                      >
-                        ▶
-                      </button>
+              {(() => {
+                const modalTotalPages = previewOfferIsInternship ? 3 : 14;
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '0.85rem 1.25rem', background: '#0f172a', color: '#fff', borderBottom: '1px solid #1e293b' }}>
+                    {/* Row 1: Title + Primary Actions */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        <Award className="h-5 w-5 text-orange-400" style={{ flexShrink: 0 }} />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.95rem', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                            {previewOfferIsInternship ? 'VR PI Internship Offer Letter' : 'Official Offer Letter & Employment Agreement'}
+                          </span>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#cbd5e1', padding: '2px 9px', background: 'rgba(255,255,255,0.1)', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                            {modalTotalPages} Pages Document
+                          </span>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const candForm = candidateOfferForms[previewOfferCandidate.id] || (previewOfferCandidate.email ? candidateOfferForms[previewOfferCandidate.email] : undefined) || (previewOfferCandidate.email ? candidateOfferForms[previewOfferCandidate.email.toLowerCase().trim()] : undefined) || {};
+                            if (previewOfferIsInternship) {
+                              const candName = candForm.candidateName || previewOfferCandidate.customName || `${previewOfferCandidate.firstName || ''} ${previewOfferCandidate.lastName || ''}`.trim() || 'Candidate';
+                              const autoRefNo = getAutoGeneratedRefNo(previewOfferCandidate, candidates);
+                              const refNo = candForm.referenceNo || previewOfferCandidate.callLetterReferenceNo || autoRefNo;
+                              const role = candForm.designation || previewOfferCandidate.callLetterDesignation || previewOfferCandidate.jobTitle || DEFAULT_INTERNSHIP_DATA.positionTitle;
+                              const html = renderInternshipOfferFullHtml({
+                                ...DEFAULT_INTERNSHIP_DATA,
+                                ...(candForm.internshipDetails || {}),
+                                candidateName: candName,
+                                referenceNo: refNo,
+                                offerDate: format(new Date(), 'dd MMMM yyyy'),
+                                positionTitle: candForm.internshipDetails?.positionTitle || role,
+                              });
+                              const w = window.open('', '_blank', 'width=950,height=1000');
+                              if (w) { w.document.open(); w.document.write(html); w.document.close(); setTimeout(() => w.print(), 400); }
+                              return;
+                            }
+                            const annualCtcNum = candForm.annualCtc ? Number(candForm.annualCtc) : (previewOfferCandidate.offerSalary ? (previewOfferCandidate.offerSalary > 100000 ? previewOfferCandidate.offerSalary : previewOfferCandidate.offerSalary * 12) : 420000);
+                            const joiningDate = candForm.joiningDate || previewOfferCandidate.offerJoiningDate;
+                            handleDownloadFormalOfferLetter(previewOfferCandidate, annualCtcNum, joiningDate, candForm.designation, candForm.referenceNo, candForm.venue, candForm.candidateName, previewOfferWithTraining, candForm.customBreakdown, candForm.variablePay);
+                          }}
+                          className="rec-btn-outline"
+                          style={{ fontSize: '0.73rem', height: '32px', padding: '0 13px', gap: '6px', background: 'linear-gradient(135deg, #ea580c, #f97316)', border: 'none', color: '#ffffff', fontWeight: 800, whiteSpace: 'nowrap', borderRadius: '8px' }}
+                        >
+                          <Download className="h-3.5 w-3.5" /> Download / Print PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewOfferCandidate(null)}
+                          className="rec-btn-outline"
+                          style={{ fontSize: '0.78rem', height: '32px', width: '32px', padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#cbd5e1', borderColor: '#334155', borderRadius: '8px' }}
+                          title="Close Preview"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
-                  )}
 
-                  {/* Training Option Segmented Toggle */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '3px', background: '#1e293b', padding: '2px 4px', borderRadius: '6px', border: '1px solid #334155' }}>
-                    <span style={{ fontSize: '0.68rem', color: '#94a3b8', padding: '0 4px', fontWeight: 600 }}>Clause:</span>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewOfferWithTraining(true)}
-                      style={{
-                        padding: '3px 8px',
-                        fontSize: '0.7rem',
-                        fontWeight: 700,
-                        borderRadius: '4px',
-                        border: 'none',
-                        background: previewOfferWithTraining ? '#f97316' : 'transparent',
-                        color: previewOfferWithTraining ? '#fff' : '#94a3b8',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      With Training
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewOfferWithTraining(false)}
-                      style={{
-                        padding: '3px 8px',
-                        fontSize: '0.7rem',
-                        fontWeight: 700,
-                        borderRadius: '4px',
-                        border: 'none',
-                        background: !previewOfferWithTraining ? '#3b82f6' : 'transparent',
-                        color: !previewOfferWithTraining ? '#fff' : '#94a3b8',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Without Training
-                    </button>
+                    {/* Row 2: Clean Segmented Controls */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      {/* View Mode switcher */}
+                      <div style={{ display: 'inline-flex', background: '#1e293b', borderRadius: '7px', padding: '2px', border: '1px solid #334155' }}>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewOfferMode('all')}
+                          style={{
+                            padding: '4px 10px', fontSize: '0.71rem', fontWeight: 700, borderRadius: '5px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                            background: previewOfferMode === 'all' ? '#f97316' : 'transparent',
+                            color: previewOfferMode === 'all' ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          All Pages (1-{modalTotalPages})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewOfferMode('single')}
+                          style={{
+                            padding: '4px 10px', fontSize: '0.71rem', fontWeight: 700, borderRadius: '5px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                            background: previewOfferMode === 'single' ? '#f97316' : 'transparent',
+                            color: previewOfferMode === 'single' ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          Page by Page
+                        </button>
+                      </div>
+
+                      {previewOfferMode === 'single' && (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#1e293b', padding: '2px 6px', borderRadius: '7px', border: '1px solid #334155' }}>
+                          <button
+                            type="button"
+                            disabled={previewOfferPage <= 1}
+                            onClick={() => setPreviewOfferPage(p => Math.max(1, p - 1))}
+                            style={{ border: 'none', background: 'transparent', color: previewOfferPage <= 1 ? '#475569' : '#fff', cursor: previewOfferPage <= 1 ? 'not-allowed' : 'pointer', padding: '2px 4px' }}
+                          >
+                            ◀
+                          </button>
+                          <select
+                            value={Math.min(previewOfferPage, modalTotalPages)}
+                            onChange={(e) => setPreviewOfferPage(Number(e.target.value))}
+                            style={{ background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', borderRadius: '4px', fontSize: '0.71rem', padding: '2px 4px' }}
+                          >
+                            {Array.from({ length: modalTotalPages }, (_, i) => i + 1).map(num => (
+                              <option key={num} value={num}>Page {num} of {modalTotalPages}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={previewOfferPage >= modalTotalPages}
+                            onClick={() => setPreviewOfferPage(p => Math.min(modalTotalPages, p + 1))}
+                            style={{ border: 'none', background: 'transparent', color: previewOfferPage >= modalTotalPages ? '#475569' : '#fff', cursor: previewOfferPage >= modalTotalPages ? 'not-allowed' : 'pointer', padding: '2px 4px' }}
+                          >
+                            ▶
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Training / Internship Option Segmented Toggle */}
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#1e293b', padding: '2px 4px', borderRadius: '7px', border: '1px solid #334155' }}>
+                        <span style={{ fontSize: '0.68rem', color: '#94a3b8', padding: '0 5px', fontWeight: 600, whiteSpace: 'nowrap' }}>Type:</span>
+                        <button
+                          type="button"
+                          onClick={() => { setPreviewOfferIsInternship(false); setPreviewOfferWithTraining(true); }}
+                          style={{
+                            padding: '4px 9px', fontSize: '0.7rem', fontWeight: 700, borderRadius: '5px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                            background: (!previewOfferIsInternship && previewOfferWithTraining) ? '#f97316' : 'transparent',
+                            color: (!previewOfferIsInternship && previewOfferWithTraining) ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          With Training
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setPreviewOfferIsInternship(false); setPreviewOfferWithTraining(false); }}
+                          style={{
+                            padding: '4px 9px', fontSize: '0.7rem', fontWeight: 700, borderRadius: '5px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                            background: (!previewOfferIsInternship && !previewOfferWithTraining) ? '#3b82f6' : 'transparent',
+                            color: (!previewOfferIsInternship && !previewOfferWithTraining) ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          Without Training
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setPreviewOfferIsInternship(true); setPreviewOfferPage(1); }}
+                          style={{
+                            padding: '4px 9px', fontSize: '0.7rem', fontWeight: 700, borderRadius: '5px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                            background: previewOfferIsInternship ? '#7c3aed' : 'transparent',
+                            color: previewOfferIsInternship ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          Internship
+                        </button>
+                      </div>
+
+                      {previewOfferIsInternship && (() => {
+                        const cForm = candidateOfferForms[previewOfferCandidate.id] || (previewOfferCandidate.email ? candidateOfferForms[previewOfferCandidate.email] : undefined) || (previewOfferCandidate.email ? candidateOfferForms[previewOfferCandidate.email.toLowerCase().trim()] : undefined) || {};
+                        const currentLoc = cForm.internshipDetails?.officeLocation || VRPI_LOCATIONS.WANAPARTHY;
+                        const currentUnpaid = !!cForm.internshipDetails?.isUnpaid;
+                        const switchLoc = (loc: string) => handleUpdateCandidateOfferForm(previewOfferCandidate.id, previewOfferCandidate.email, {
+                          internshipDetails: { ...(cForm.internshipDetails || {}), officeLocation: loc },
+                        });
+                        const switchUnpaid = (unpaid: boolean) => handleUpdateCandidateOfferForm(previewOfferCandidate.id, previewOfferCandidate.email, {
+                          internshipDetails: { ...(cForm.internshipDetails || {}), isUnpaid: unpaid },
+                        });
+                        return (
+                          <>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#1e293b', padding: '2px 4px', borderRadius: '7px', border: '1px solid #334155' }}>
+                              <button
+                                type="button"
+                                onClick={() => switchUnpaid(false)}
+                                style={{
+                                  padding: '4px 9px', fontSize: '0.7rem', fontWeight: 700, borderRadius: '5px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                                  background: !currentUnpaid ? '#7c3aed' : 'transparent',
+                                  color: !currentUnpaid ? '#fff' : '#94a3b8',
+                                }}
+                              >
+                                Paid
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => switchUnpaid(true)}
+                                style={{
+                                  padding: '4px 9px', fontSize: '0.7rem', fontWeight: 700, borderRadius: '5px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                                  background: currentUnpaid ? '#f59e0b' : 'transparent',
+                                  color: currentUnpaid ? '#fff' : '#94a3b8',
+                                }}
+                              >
+                                Unpaid
+                              </button>
+                            </div>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#1e293b', padding: '2px 4px', borderRadius: '7px', border: '1px solid #334155' }}>
+                              <span style={{ fontSize: '0.68rem', color: '#94a3b8', padding: '0 5px', fontWeight: 600, whiteSpace: 'nowrap' }}>Location:</span>
+                              <button
+                                type="button"
+                                onClick={() => switchLoc(VRPI_LOCATIONS.WANAPARTHY)}
+                                style={{
+                                  padding: '4px 9px', fontSize: '0.7rem', fontWeight: 700, borderRadius: '5px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                                  background: currentLoc === VRPI_LOCATIONS.WANAPARTHY ? '#10b981' : 'transparent',
+                                  color: currentLoc === VRPI_LOCATIONS.WANAPARTHY ? '#fff' : '#94a3b8',
+                                }}
+                              >
+                                Wanaparthy
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => switchLoc(VRPI_LOCATIONS.HYDERABAD)}
+                                style={{
+                                  padding: '4px 9px', fontSize: '0.7rem', fontWeight: 700, borderRadius: '5px', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                                  background: currentLoc === VRPI_LOCATIONS.HYDERABAD ? '#10b981' : 'transparent',
+                                  color: currentLoc === VRPI_LOCATIONS.HYDERABAD ? '#fff' : '#94a3b8',
+                                }}
+                              >
+                                Hyderabad
+                              </button>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const candForm = candidateOfferForms[previewOfferCandidate.id] || (previewOfferCandidate.email ? candidateOfferForms[previewOfferCandidate.email] : undefined) || (previewOfferCandidate.email ? candidateOfferForms[previewOfferCandidate.email.toLowerCase().trim()] : undefined) || {};
-                      const annualCtcNum = candForm.annualCtc ? Number(candForm.annualCtc) : (previewOfferCandidate.offerSalary ? (previewOfferCandidate.offerSalary > 100000 ? previewOfferCandidate.offerSalary : previewOfferCandidate.offerSalary * 12) : 420000);
-                      const joiningDate = candForm.joiningDate || previewOfferCandidate.offerJoiningDate;
-                      handleDownloadFormalOfferLetter(previewOfferCandidate, annualCtcNum, joiningDate, candForm.designation, candForm.referenceNo, candForm.venue, candForm.candidateName, previewOfferWithTraining, candForm.customBreakdown, candForm.variablePay);
-                    }}
-                    className="rec-btn-outline"
-                    style={{ fontSize: '0.72rem', height: '30px', padding: '0 12px', gap: '5px', background: 'rgba(249,115,22,0.25)', borderColor: 'rgba(251,146,60,0.5)', color: '#ffffff', fontWeight: 800 }}
-                  >
-                    <Download className="h-3.5 w-3.5" /> Download / Print PDF
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewOfferCandidate(null)}
-                    className="rec-btn-outline"
-                    style={{ fontSize: '0.72rem', height: '30px', padding: '0 10px', color: '#94a3b8', borderColor: '#334155' }}
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Modal Document Body */}
               {(() => {
@@ -14189,15 +14549,27 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                   customBreakdown: candForm.customBreakdown
                 };
 
+                const totalPages = previewOfferIsInternship ? 3 : 14;
                 const pagesToRender = previewOfferMode === 'all'
-                  ? Array.from({ length: 14 }, (_, i) => i + 1)
-                  : [previewOfferPage];
+                  ? Array.from({ length: totalPages }, (_, i) => i + 1)
+                  : [Math.min(previewOfferPage, totalPages)];
+
+                const internshipPreviewData: InternshipOfferData = {
+                  ...DEFAULT_INTERNSHIP_DATA,
+                  ...(candForm.internshipDetails || {}),
+                  candidateName: candName,
+                  referenceNo: refNo,
+                  offerDate: format(new Date(), 'dd MMMM yyyy'),
+                  positionTitle: candForm.internshipDetails?.positionTitle || role || DEFAULT_INTERNSHIP_DATA.positionTitle,
+                };
 
                 return (
                   <div style={{ padding: '1.5rem', overflowY: 'auto', background: '#e2e8f0', display: 'flex', flexDirection: 'column', gap: '20px', alignItems: 'center' }}>
                     <style dangerouslySetInnerHTML={{ __html: getOfferLetterStyles() }} />
                     {pagesToRender.map((pageNum) => {
-                      const pageHtml = getOfferLetterPageHtml(pageNum, offerData);
+                      const pageHtml = previewOfferIsInternship
+                        ? getInternshipOfferPageHtml(pageNum, internshipPreviewData)
+                        : getOfferLetterPageHtml(pageNum, offerData);
                       return (
                         <div
                           key={pageNum}
@@ -14237,8 +14609,8 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                           />
                           <div style={{ position: 'relative', zIndex: 1 }} dangerouslySetInnerHTML={{ __html: pageHtml }} />
                           <div style={{ position: 'relative', zIndex: 1, display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #e2e8f0', paddingTop: '8px', marginTop: '16px', fontSize: '0.7rem', color: '#64748b' }}>
-                            <span>VR PI TECH SOLUTIONS LLP — STRICTLY CONFIDENTIAL</span>
-                            <span>Page {pageNum} of 14</span>
+                            <span>VR PI TECH SOLUTIONS LLP — {previewOfferIsInternship ? 'INTERNSHIP OFFER LETTER' : 'STRICTLY CONFIDENTIAL'}</span>
+                            <span>Page {pageNum} of {totalPages}</span>
                           </div>
                         </div>
                       );
