@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Download, RefreshCw } from 'lucide-react'
+import { Download, RefreshCw, Smartphone, Laptop, MapPin } from 'lucide-react'
 import { attendanceApi, AttendanceItem } from '../../api/attendance.api'
 import { employeeApi, Employee } from '../../api/employee.api'
 import { calendarApi, CalendarDayInfo } from '../../api/calendar.api'
 import { LoadingSpinner } from '../../components/shared/LoadingSpinner'
+import { parseLoginMethodMeta } from '../../utils/deviceLocation'
 
 function getIdleBadge(idleMinutes: number) {
   if (idleMinutes <= 10) {
@@ -585,6 +586,7 @@ export default function Attendance() {
                 <th>Employee Name</th>
                 <th>Shift Date</th>
                 <th>Clock In</th>
+                <th>Device &amp; Location</th>
                 <th>Clock Out</th>
                 <th>Total Hours</th>
                 <th style={{ color: '#10b981' }}>Active Hours</th>
@@ -618,6 +620,57 @@ export default function Attendance() {
                     <td>{new Date(log.date).toLocaleDateString()}</td>
                     <td style={{ color: 'var(--success)', fontWeight: 600 }}>
                       {log.clockIn ? new Date(log.clockIn).toLocaleTimeString() : '--'}
+                    </td>
+                    <td>
+                      {(() => {
+                        if (!log.clockIn) return <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>—</span>
+                        const meta = parseLoginMethodMeta(log.loginMethod)
+                        const isMobile = meta.device === 'Mobile'
+                        const hasCoords = typeof meta.lat === 'number' && typeof meta.lng === 'number'
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                width: 'fit-content',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                fontSize: '0.73rem',
+                                fontWeight: 700,
+                                background: isMobile ? '#f5f3ff' : '#eff6ff',
+                                color: isMobile ? '#6d28d9' : '#1d4ed8',
+                                border: `1px solid ${isMobile ? '#ddd6fe' : '#bfdbfe'}`,
+                              }}
+                              title={meta.os ? `${meta.device} (${meta.os})` : meta.device}
+                            >
+                              {isMobile ? <Smartphone size={11} /> : <Laptop size={11} />}
+                              <span>{meta.device}{meta.os && meta.os !== 'Other' ? ` · ${meta.os}` : ''}</span>
+                            </span>
+                            {hasCoords && (
+                              <a
+                                href={`https://www.google.com/maps?q=${meta.lat},${meta.lng}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  fontSize: '0.71rem',
+                                  fontWeight: 600,
+                                  color: '#0f766e',
+                                  textDecoration: 'none',
+                                }}
+                                title={`${meta.lat}, ${meta.lng}`}
+                              >
+                                <MapPin size={11} />
+                                <span>{meta.address || `${meta.lat?.toFixed(4)}, ${meta.lng?.toFixed(4)}`}</span>
+                              </a>
+                            )}
+                          </div>
+                        )
+                      })()}
                     </td>
                     <td style={{ color: log.clockOut ? 'var(--secondary)' : 'var(--text-muted)', fontWeight: 600 }}>
                       {log.clockOut ? new Date(log.clockOut).toLocaleTimeString() : '--'}

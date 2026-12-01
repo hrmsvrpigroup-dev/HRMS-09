@@ -38,6 +38,9 @@ export const payrollApi = {
   getAttendanceAnalysis: (employeeId: string, month: number, year: number) =>
     api.get('/payroll/salary/attendance-analysis', { params: { employeeId, month, year } }),
 
+  exportMonthlyBankSheet: (month: number, year: number) =>
+    api.get('/payroll/salary/export-bank-sheet', { params: { month, year } }),
+
   updateEmployeeSalary: (employeeId: string, data: {
     salaryGross?: number
     salaryStructure?: string

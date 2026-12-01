@@ -469,4 +469,20 @@ export const payrollController = {
       return sendError(res, err.message || 'Failed to analyze attendance', 500)
     }
   },
+
+  // HR: Export monthly attendance-calculated salary sheet for bank upload
+  async exportMonthlyBankSheet(req: AuthRequest, res: Response) {
+    try {
+      const tenantId = req.tenantId ?? req.user?.tenantId
+      if (!tenantId) return sendError(res, 'Tenant context not found', 400)
+
+      const month = Number(req.query.month) || (new Date().getMonth() + 1)
+      const year = Number(req.query.year) || new Date().getFullYear()
+
+      const rows = await payrollService.getMonthlyBankExport(tenantId, month, year)
+      return sendSuccess(res, rows)
+    } catch (err: any) {
+      return sendError(res, err.message || 'Failed to export salary sheet', 500)
+    }
+  },
 }

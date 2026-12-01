@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth.middleware'
 import { sendError, sendSuccess } from '../utils/response.utils'
 import { AttendanceStatus, UserRole, Prisma } from '@prisma/client'
 import { syncAttendanceToGoogleSheet, syncAllAttendanceToGoogleSheet } from '../services/googleSheets.service'
+import { buildLoginMetadata, ClientDeviceInfo } from '../utils/deviceMeta.utils'
 
 export const attendanceController = {
   async getPhoto(req: any, res: Response) {
@@ -152,8 +153,15 @@ export const attendanceController = {
         return sendError(res, 'Employee profile not found.', 404)
       }
 
-      const { faceImage, qrData, clockInPhoto } = req.body as { faceImage?: string; qrData?: string; clockInPhoto?: string }
+      const { faceImage, qrData, clockInPhoto, deviceInfo } = req.body as {
+        faceImage?: string
+        qrData?: string
+        clockInPhoto?: string
+        deviceInfo?: ClientDeviceInfo
+      }
       const actualPhoto = clockInPhoto || faceImage
+      const baseMethod = qrData ? 'QR' : actualPhoto ? 'WEBCAM' : 'PORTAL'
+      const loginMethodMeta = buildLoginMetadata(req, baseMethod, deviceInfo)
 
       // 1. Live Selfie / Facial Check
       if (!actualPhoto && !qrData && (employee.attendanceType === 'FACIAL' || employee.attendanceType === 'BOTH')) {
@@ -213,6 +221,7 @@ export const attendanceController = {
         update: {
           clockIn: now,
           status: AttendanceStatus.PRESENT,
+          loginMethod: loginMethodMeta,
           ...(actualPhoto ? { clockInPhoto: actualPhoto } : {}),
         },
         create: {
@@ -221,6 +230,7 @@ export const attendanceController = {
           date: todayDate,
           clockIn: now,
           status: AttendanceStatus.PRESENT,
+          loginMethod: loginMethodMeta,
           ...(actualPhoto ? { clockInPhoto: actualPhoto } : {}),
         },
       })

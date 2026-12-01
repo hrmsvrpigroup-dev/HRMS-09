@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { attendanceApi } from '../../api/attendance.api'
 import { detectFaceInVideo, drawFaceDetectorOverlay, FaceDetectionResult } from '../../utils/faceDetector'
+import { captureDeviceAndLocation } from '../../utils/deviceLocation'
 
 type Stage = 'loading' | 'camera' | 'preview' | 'uploading' | 'success' | 'error' | 'expired' | 'already'
 
@@ -155,10 +156,12 @@ export default function MobileSelfie() {
     }, 200)
 
     try {
+      const deviceInfo = await captureDeviceAndLocation()
       await attendanceApi.verifyMobileSelfie({
         sessionId,
         token,
         selfieBase64: capturedImage,
+        deviceInfo,
       })
       clearInterval(progInterval)
       setUploadProgress(100)

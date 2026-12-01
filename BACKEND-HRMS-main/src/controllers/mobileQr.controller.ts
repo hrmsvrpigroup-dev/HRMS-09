@@ -10,6 +10,7 @@ import { AuthRequest } from '../middleware/auth.middleware'
 import { getSocketServer } from '../config/socket'
 import { AttendanceStatus } from '@prisma/client'
 import { syncAttendanceToGoogleSheet } from '../services/googleSheets.service'
+import { buildLoginMetadata, ClientDeviceInfo } from '../utils/deviceMeta.utils'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -95,10 +96,11 @@ export const mobileQrController = {
    * Body: { sessionId, token, selfieBase64 }
    */
   async verifySelfie(req: Request, res: Response) {
-    const { sessionId, token, selfieBase64 } = req.body as {
+    const { sessionId, token, selfieBase64, deviceInfo } = req.body as {
       sessionId?: string
       token?: string
       selfieBase64?: string
+      deviceInfo?: ClientDeviceInfo
     }
 
     if (!sessionId || !token || !selfieBase64) {
@@ -185,13 +187,15 @@ export const mobileQrController = {
         return sendSuccess(res, { alreadyClockedIn: true }, 'Already clocked in today — attendance confirmed.')
       }
 
+      const loginMethodMeta = buildLoginMetadata(req, 'MOBILE_QR', deviceInfo)
+
       const attendance = await prisma.attendance.upsert({
         where: { tenantId_employeeId_date: { tenantId, employeeId: employee.id, date: todayDate } },
         update: {
           clockIn: now,
           status: AttendanceStatus.PRESENT,
           clockInPhoto: selfieBase64,
-          loginMethod: 'MOBILE_QR',
+          loginMethod: loginMethodMeta,
         },
         create: {
           tenantId,
@@ -200,7 +204,7 @@ export const mobileQrController = {
           clockIn: now,
           status: AttendanceStatus.PRESENT,
           clockInPhoto: selfieBase64,
-          loginMethod: 'MOBILE_QR',
+          loginMethod: loginMethodMeta,
         },
       })
 

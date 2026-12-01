@@ -3368,6 +3368,7 @@ export default function Salary() {
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [showUpload, setShowUpload] = useState(false)
+  const [exportingExcel, setExportingExcel] = useState(false)
 
   // Advance state
   const [advances, setAdvances] = useState<SalaryAdvance[]>([])
@@ -3387,6 +3388,160 @@ export default function Salary() {
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type })
     setTimeout(() => setToast(null), 3500)
+  }
+
+  const handleDownloadMonthlySalaryExcel = async () => {
+    setExportingExcel(true)
+    try {
+      type ExportRow = {
+        clientCode: string
+        paymentType: string
+        accountNumber: string
+        amount: number
+        beneficiaryName: string
+        beneficiaryBank: string
+        ifscCode: string
+        creditNarration: string
+      }
+
+      let rows: ExportRow[] = []
+      try {
+        const res = await payrollApi.exportMonthlyBankSheet(selectedMonth, selectedYear)
+        rows = res.data?.data || []
+      } catch {
+        // Fallback when backend endpoint isn't deployed yet: calculate from loaded employees + attendanceApi.list
+        const attRes = await attendanceApi
+          .list({ month: selectedMonth, year: selectedYear, limit: 10000 })
+          .catch(() => ({ data: { data: [] as AttendanceItem[] } }))
+        const attAll: AttendanceItem[] = attRes.data?.data || []
+        const attByEmp = new Map<string, AttendanceItem[]>()
+        for (const a of attAll) {
+          const list = attByEmp.get(a.employeeId) || []
+          list.push(a)
+          attByEmp.set(a.employeeId, list)
+        }
+
+        const daysInMonth = new Date(selectedYear, selectedMonth, 0).getDate()
+        const now = new Date()
+        const curYear = now.getFullYear()
+        const curMonth = now.getMonth() + 1
+        const curDay = now.getDate()
+        const isPastMonth = selectedYear < curYear || (selectedYear === curYear && selectedMonth < curMonth)
+        const isCurrentMonth = selectedYear === curYear && selectedMonth === curMonth
+
+        rows = employees.map((emp) => {
+          const attList = attByEmp.get(emp.id) || []
+          let totalWorkingDays = 0
+          let presentWorkingDays = 0
+          let onLeaveWorkingDays = 0
+
+          for (let d = 1; d <= daysInMonth; d++) {
+            const dayOfWeek = new Date(selectedYear, selectedMonth - 1, d).getDay()
+            if (dayOfWeek === 0 || dayOfWeek === 6) continue
+            totalWorkingDays++
+            const dateStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+            const isPastDate = isPastMonth || (isCurrentMonth && d <= curDay)
+            const attRec = attList.find((a) => String(a.date).split('T')[0] === dateStr)
+
+            if (dayOfWeek === 5 || dayOfWeek === 1) {
+              if (attRec && attRec.status === 'PRESENT') presentWorkingDays++
+              else if ((attRec && (attRec.status === 'ON_LEAVE' || attRec.status === 'ABSENT')) || (isPastDate && !attRec)) onLeaveWorkingDays++
+              else presentWorkingDays++
+            } else {
+              if (attRec && attRec.status === 'PRESENT') presentWorkingDays++
+              else if (attRec && attRec.status === 'HALF_DAY') presentWorkingDays += 0.5
+              else if (attRec && attRec.status === 'ON_LEAVE') onLeaveWorkingDays++
+              else if (isPastDate && (!attRec || attRec.status === 'ABSENT')) { /* LOP */ }
+              else presentWorkingDays++
+            }
+          }
+
+          const paidWorkingDays = presentWorkingDays + onLeaveWorkingDays
+          const monthlyGross = Math.round((emp.salaryGross || 0) / 12)
+          const perDayIncome = totalWorkingDays > 0 ? Math.round((monthlyGross / totalWorkingDays) * 100) / 100 : 0
+          const standardDeductions = monthlyGross > 0 ? 2200 : 0
+          const amount = Math.max(0, Math.round(paidWorkingDays * perDayIncome - standardDeductions))
+
+          const details = emp.payrollDetails
+          const ifsc = (details?.ifscCode || '').trim().toUpperCase()
+          const bankName = (details?.bankName || '').trim()
+          const rawPaymentType = (details?.paymentType || '').trim().toUpperCase()
+
+          let paymentType = 'NEFT'
+          if (['NEFT', 'IMPS', 'IFT', 'RTGS'].includes(rawPaymentType)) {
+            paymentType = rawPaymentType
+          } else if (ifsc.startsWith('KKBK') || bankName.toLowerCase().includes('kotak')) {
+            paymentType = 'IFT'
+          }
+
+          return {
+            clientCode: emp.employeeCode || '',
+            paymentType,
+            accountNumber: details?.accountNumber || '',
+            amount,
+            beneficiaryName: `${emp.firstName} ${emp.lastName}`.trim(),
+            beneficiaryBank: bankName,
+            ifscCode: ifsc,
+            creditNarration: 'SALARY',
+          }
+        })
+      }
+
+      const headers = [
+        'Client_Code', 'Product_Code', 'Payment_Type', 'Payment_Ref_No.', 'Payment_Date',
+        'Instrument Date', 'Dr_Ac_No', 'Amount', 'Bank_Code_Indicator', 'Beneficiary_Code',
+        'Beneficiary_Name', 'Beneficiary_Bank', 'Beneficiary_Branch / IFSC Code', 'Beneficiary_Acc_No',
+        'Location', 'Print_Location', 'Instrument_Number', 'Ben_Add1', 'Ben_Add2', 'Ben_Add3',
+        'Ben_Add4', 'Beneficiary_Email', 'Beneficiary_Mobile', 'Debit_Narration', 'Credit_Narration',
+        'Payment Details 1', 'Payment Details 2', 'Payment Details 3', 'Payment Details 4',
+        'Enrichment_1', 'Enrichment_2', 'Enrichment_3', 'Enrichment_4', 'Enrichment_5',
+        'Enrichment_6', 'Enrichment_7', 'Enrichment_8', 'Enrichment_9', 'Enrichment_10',
+        'Enrichment_11', 'Enrichment_12', 'Enrichment_13', 'Enrichment_14', 'Enrichment_15',
+        'Enrichment_16', 'Enrichment_17', 'Enrichment_18', 'Enrichment_19', 'Enrichment_20',
+      ]
+
+      const csvEscape = (val: string | number) => {
+        const s = String(val ?? '')
+        if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+          return `"${s.replace(/"/g, '""')}"`
+        }
+        return s
+      }
+
+      const csvLines = [
+        headers.map(csvEscape).join(','),
+        ...rows.map((r) => {
+          const cols = new Array(headers.length).fill('')
+          cols[0] = r.clientCode || ''       // Client_Code
+          cols[2] = r.paymentType || ''      // Payment_Type
+          cols[6] = r.accountNumber || ''    // Dr_Ac_No
+          cols[7] = r.amount ?? 0            // Amount (attendance-calculated)
+          cols[10] = r.beneficiaryName || '' // Beneficiary_Name
+          cols[11] = r.beneficiaryBank || '' // Beneficiary_Bank
+          cols[12] = r.ifscCode || ''        // Beneficiary_Branch / IFSC Code
+          cols[13] = r.accountNumber || ''   // Beneficiary_Acc_No
+          cols[24] = r.creditNarration || 'SALARY' // Credit_Narration
+          return cols.map(csvEscape).join(',')
+        }),
+      ]
+
+      const csvContent = '\uFEFF' + csvLines.join('\r\n')
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      const monthName = MONTHS[selectedMonth - 1] || String(selectedMonth)
+      a.href = url
+      a.download = `Salary_Sheet_${monthName}_${selectedYear}.csv`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+      showToast(`Downloaded ${monthName} ${selectedYear} Salary Excel (${rows.length} employees)`)
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Failed to download salary Excel sheet', 'error')
+    } finally {
+      setExportingExcel(false)
+    }
   }
 
   // Load employees with salary
@@ -3710,13 +3865,57 @@ export default function Salary() {
           <h1>Salary Management</h1>
           <p>Manage employee compensation, payroll generation & payment tracking</p>
         </div>
-        <div className="sal-header-actions" style={{ display: 'flex', gap: '10px' }}>
+        <div className="sal-header-actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
           <button className="sal-btn-outline" onClick={loadEmployees}>
             <RefreshCw size={15} /> Refresh
           </button>
           <button className="sal-btn-generate sal-btn-success" style={{ margin: 0, height: '40px' }} onClick={() => setShowUpload(true)}>
             <PlusCircle size={15} /> Upload Salary Slip
           </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#fff', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '3px 4px 3px 8px', height: '40px' }}>
+            <select
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(Number(e.target.value))}
+              aria-label="Salary Export Month"
+              style={{ border: 'none', background: 'transparent', fontSize: '12.5px', fontWeight: 700, color: '#334155', outline: 'none', cursor: 'pointer' }}
+            >
+              {MONTHS.map((m, idx) => (
+                <option key={m} value={idx + 1}>{m.slice(0, 3)}</option>
+              ))}
+            </select>
+            <select
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(Number(e.target.value))}
+              aria-label="Salary Export Year"
+              style={{ border: 'none', background: 'transparent', fontSize: '12.5px', fontWeight: 700, color: '#334155', outline: 'none', cursor: 'pointer' }}
+            >
+              {[currentYear - 1, currentYear, currentYear + 1].map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleDownloadMonthlySalaryExcel}
+              disabled={exportingExcel}
+              style={{
+                height: '32px',
+                padding: '0 12px',
+                borderRadius: '7px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #059669, #10b981)',
+                color: '#fff',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                cursor: exportingExcel ? 'not-allowed' : 'pointer',
+              }}
+              title="Download monthly attendance-calculated salary Excel sheet"
+            >
+              <Download size={14} /> {exportingExcel ? 'Exporting...' : 'Salary Excel'}
+            </button>
+          </div>
           <button
             className="sal-btn-generate"
             style={{

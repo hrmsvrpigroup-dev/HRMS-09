@@ -7,6 +7,7 @@ import { LoadingSpinner } from '../../components/shared/LoadingSpinner'
 import { useAuthStore } from '../../store/auth.store'
 import { triggerHrNotification } from '../../utils/notif'
 import { detectFaceInVideo, drawFaceDetectorOverlay, FaceDetectionResult } from '../../utils/faceDetector'
+import { captureDeviceAndLocation } from '../../utils/deviceLocation'
 import {
   CalendarDays, Clock, PlayCircle, StopCircle, Coffee, Utensils,
   Briefcase, Timer, Sparkles, CheckCircle2, AlertCircle, CheckSquare,
@@ -478,7 +479,8 @@ export default function Dashboard() {
         clearInterval(interval)
 
         try {
-          const res = await attendanceApi.clockIn({ faceImage: photoData, clockInPhoto: img })
+          const deviceInfo = await captureDeviceAndLocation()
+          const res = await attendanceApi.clockIn({ faceImage: photoData, clockInPhoto: img, deviceInfo })
           const updatedStatus = res.data.data
           setTodayStatus(updatedStatus)
           setShowFaceModal(false)
@@ -502,7 +504,8 @@ export default function Dashboard() {
       const todayDateStr = new Date().toISOString().split('T')[0]
       const qrData = `HRMS-CHECKIN-${todayStatus?.employeeCode || 'EMP'}-${todayDateStr}`
       
-      const payload: any = { qrData }
+      const deviceInfo = await captureDeviceAndLocation()
+      const payload: any = { qrData, deviceInfo }
       if (todayStatus?.attendanceType === 'BOTH' && capturedFaceData) {
         payload.faceImage = capturedFaceData.faceImage
         payload.clockInPhoto = capturedFaceData.clockInPhoto
@@ -582,7 +585,8 @@ export default function Dashboard() {
     } else {
       setClocking(true)
       try {
-        const res = await attendanceApi.clockIn()
+        const deviceInfo = await captureDeviceAndLocation()
+        const res = await attendanceApi.clockIn({ deviceInfo })
         setTodayStatus(res.data.data)
         triggerHrNotification(`Employee ${fullName} clocked in.`)
       } catch (err: any) {

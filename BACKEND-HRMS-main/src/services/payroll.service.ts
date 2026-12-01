@@ -853,4 +853,136 @@ export const payrollService = {
       dailyBreakdown,
     }
   },
+
+  // HR: Bulk monthly bank salary export (attendance-calculated) for all active employees
+  async getMonthlyBankExport(tenantId: string, month: number, year: number) {
+    const daysInMonth = new Date(year, month, 0).getDate()
+    const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0))
+    const endDate = new Date(Date.UTC(year, month - 1, daysInMonth, 23, 59, 59, 999))
+
+    const [employees, attendanceAll, leaveAll] = await Promise.all([
+      prisma.employee.findMany({
+        where: { tenantId, status: 'ACTIVE' },
+        include: { payrollDetails: true },
+        orderBy: { firstName: 'asc' },
+      }),
+      prisma.attendance.findMany({
+        where: { tenantId, date: { gte: startDate, lte: endDate } },
+      }),
+      prisma.leave.findMany({
+        where: {
+          tenantId,
+          status: 'APPROVED',
+          fromDate: { lte: endDate },
+          toDate: { gte: startDate },
+        },
+      }),
+    ])
+
+    const attByEmp = new Map<string, typeof attendanceAll>()
+    for (const a of attendanceAll) {
+      const list = attByEmp.get(a.employeeId) || []
+      list.push(a)
+      attByEmp.set(a.employeeId, list)
+    }
+
+    const leaveByEmp = new Map<string, typeof leaveAll>()
+    for (const l of leaveAll) {
+      const list = leaveByEmp.get(l.employeeId) || []
+      list.push(l)
+      leaveByEmp.set(l.employeeId, list)
+    }
+
+    const now = new Date()
+    const curYear = now.getFullYear()
+    const curMonth = now.getMonth() + 1
+    const curDay = now.getDate()
+    const isPastMonth = year < curYear || (year === curYear && month < curMonth)
+    const isCurrentMonth = year === curYear && month === curMonth
+
+    return employees.map((emp) => {
+      const attendanceList = attByEmp.get(emp.id) || []
+      const leaveList = leaveByEmp.get(emp.id) || []
+
+      let totalWorkingDays = 0
+      let presentWorkingDays = 0
+      let onLeaveWorkingDays = 0
+      let unpaidAbsenceDays = 0
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dayOfWeek = new Date(year, month - 1, d).getDay()
+        if (dayOfWeek === 0 || dayOfWeek === 6) continue
+
+        totalWorkingDays++
+        const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        const isPastDate = isPastMonth || (isCurrentMonth && d <= curDay)
+
+        const hasApprovedLeave = leaveList.find((l) => {
+          const from = l.fromDate.toISOString().split('T')[0]
+          const to = l.toDate.toISOString().split('T')[0]
+          return dateStr >= from && dateStr <= to
+        })
+
+        const attRec = attendanceList.find(
+          (a) => a.date.toISOString().split('T')[0] === dateStr
+        )
+
+        if (dayOfWeek === 5 || dayOfWeek === 1) {
+          if (attRec && attRec.status === 'PRESENT') {
+            presentWorkingDays++
+          } else if (
+            hasApprovedLeave ||
+            (attRec && (attRec.status === 'ON_LEAVE' || attRec.status === 'ABSENT')) ||
+            (isPastDate && !attRec)
+          ) {
+            onLeaveWorkingDays++
+          } else {
+            presentWorkingDays++
+          }
+        } else {
+          if (attRec && attRec.status === 'PRESENT') {
+            presentWorkingDays++
+          } else if (hasApprovedLeave) {
+            onLeaveWorkingDays++
+            if (hasApprovedLeave.type === 'UNPAID') unpaidAbsenceDays++
+          } else if (attRec && attRec.status === 'HALF_DAY') {
+            presentWorkingDays += 0.5
+          } else if (isPastDate && (!attRec || attRec.status === 'ABSENT')) {
+            unpaidAbsenceDays++
+          } else {
+            presentWorkingDays++
+          }
+        }
+      }
+
+      const paidWorkingDays = presentWorkingDays + onLeaveWorkingDays
+      const monthlyGross = Math.round((emp.salaryGross || 0) / 12)
+      const perDayIncome = totalWorkingDays > 0 ? Math.round((monthlyGross / totalWorkingDays) * 100) / 100 : 0
+      const standardDeductions = monthlyGross > 0 ? 2200 : 0
+      const amount = Math.max(0, Math.round(paidWorkingDays * perDayIncome - standardDeductions))
+
+      const details = emp.payrollDetails
+      const ifsc = (details?.ifscCode || '').trim().toUpperCase()
+      const bankName = (details?.bankName || '').trim()
+      const rawPaymentType = (details?.paymentType || '').trim().toUpperCase()
+
+      let paymentType = 'NEFT'
+      if (['NEFT', 'IMPS', 'IFT', 'RTGS'].includes(rawPaymentType)) {
+        paymentType = rawPaymentType
+      } else if (ifsc.startsWith('KKBK') || bankName.toLowerCase().includes('kotak')) {
+        paymentType = 'IFT'
+      }
+
+      return {
+        clientCode: emp.employeeCode || '',
+        paymentType,
+        accountNumber: details?.accountNumber || '',
+        amount,
+        beneficiaryName: `${emp.firstName} ${emp.lastName}`.trim(),
+        beneficiaryBank: bankName,
+        ifscCode: ifsc,
+        creditNarration: 'SALARY',
+      }
+    })
+  },
 }

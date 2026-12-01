@@ -53,5 +53,6 @@ router.put('/salary/employee/:employeeId', authorize('HR', 'ADMIN'), payrollCont
 router.post('/salary/upload', authorize('HR', 'ADMIN'), upload.single('payslip'), payrollController.uploadPayslip)
 router.post('/salary/generate-slip', authorize('HR', 'ADMIN'), payrollController.generateSinglePayslip)
 router.get('/salary/attendance-analysis', authorize('HR', 'ADMIN'), payrollController.getAttendanceAnalysis)
+router.get('/salary/export-bank-sheet', authorize('HR', 'ADMIN'), payrollController.exportMonthlyBankSheet)
 
 export default router
