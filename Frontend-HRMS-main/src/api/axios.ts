@@ -22,6 +22,11 @@ api.interceptors.request.use((config) => {
 let isRefreshing = false
 let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: unknown) => void }> = []
 
+// Circuit breaker to prevent retry storms when Cloudflare/Render returns 429 or drops preflights
+// (browsers hide 429 status behind ERR_NETWORK when CORS headers are missing on the edge response).
+let consecutiveNetworkErrors = 0
+let retryCooldownUntil = 0
+
 const processQueue = (error: unknown, token: string | null = null) => {
   failedQueue.forEach((prom) => {
     if (error) {
@@ -34,7 +39,11 @@ const processQueue = (error: unknown, token: string | null = null) => {
 }
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    consecutiveNetworkErrors = 0
+    retryCooldownUntil = 0
+    return res
+  },
   async (error) => {
     const originalRequest = error.config
 
@@ -42,20 +51,37 @@ api.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    // 1. Retry network errors, 502, 503, 504 (e.g. Render waking up from cold start),
-    // but never retry 429 rate-limit / anti-bot responses and cap retries to avoid flooding.
+    // 1. Retry transient gateway errors (502/503/504) and isolated network drops,
+    // but trip a short cooldown if multiple requests fail together (prevents 429/CORS floods).
     const isRateLimited = error.response?.status === 429
-    const isNetworkOrGatewayError =
-      !isRateLimited &&
-      (!error.response ||
-        error.code === 'ERR_NETWORK' ||
-        [502, 503, 504].includes(error.response?.status))
+    if (isRateLimited) {
+      retryCooldownUntil = Date.now() + 20000
+      return Promise.reject(error)
+    }
 
-    if (isNetworkOrGatewayError && !originalRequest._skipRetry && (originalRequest._retryCount || 0) < 3) {
-      originalRequest._retryCount = (originalRequest._retryCount || 0) + 1
-      const delayMs = originalRequest._retryCount * 3000
-      await new Promise((resolve) => setTimeout(resolve, delayMs))
-      return api(originalRequest)
+    const isNetworkOrGatewayError =
+      !error.response ||
+      error.code === 'ERR_NETWORK' ||
+      [502, 503, 504].includes(error.response?.status)
+
+    if (isNetworkOrGatewayError) {
+      consecutiveNetworkErrors += 1
+      if (consecutiveNetworkErrors >= 3) {
+        retryCooldownUntil = Date.now() + 15000
+      }
+
+      // When error.response is missing (e.g. CORS-blocked 429 or dropped preflight),
+      // cap at 1 retry and respect the global cooldown so we don't flood the edge proxy.
+      const maxRetries = error.response ? 2 : 1
+      const inCooldown = Date.now() < retryCooldownUntil
+
+      if (!inCooldown && !originalRequest._skipRetry && (originalRequest._retryCount || 0) < maxRetries) {
+        originalRequest._retryCount = (originalRequest._retryCount || 0) + 1
+        const jitterMs = Math.floor(Math.random() * 800)
+        const delayMs = originalRequest._retryCount * 3000 + jitterMs
+        await new Promise((resolve) => setTimeout(resolve, delayMs))
+        return api(originalRequest)
+      }
     }
 
     // 2. Only attempt refresh on 401, and not on the refresh/login endpoints themselves
