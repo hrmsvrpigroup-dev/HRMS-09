@@ -1,6 +1,6 @@
 import { User } from '@prisma/client'
 
-import { prisma } from '../config/database'
+import { prisma, withDbRetry } from '../config/database'
 import { comparePassword, hashPassword } from '../utils/password.utils'
 
 type LoginResult = {
@@ -11,17 +11,19 @@ export const authService = {
   async login(emailOrUsername: string, password: string): Promise<LoginResult> {
     const cleanIdentifier = emailOrUsername ? emailOrUsername.trim() : ''
 
-    const user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: { equals: cleanIdentifier, mode: 'insensitive' } },
-          { username: { equals: cleanIdentifier, mode: 'insensitive' } },
-        ],
-      },
-      include: {
-        tenant: true
-      }
-    })
+    const user = await withDbRetry(() =>
+      prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: { equals: cleanIdentifier, mode: 'insensitive' } },
+            { username: { equals: cleanIdentifier, mode: 'insensitive' } },
+          ],
+        },
+        include: {
+          tenant: true
+        }
+      })
+    )
     
     if (!user) {
       throw new Error('Invalid email, username or password')
@@ -41,14 +43,16 @@ export const authService = {
     }
 
     // Check linked employee status if user has an employee record
-    const linkedEmployee = await prisma.employee.findFirst({
-      where: {
-        OR: [
-          { userId: user.id },
-          { email: user.email }
-        ]
-      }
-    })
+    const linkedEmployee = await withDbRetry(() =>
+      prisma.employee.findFirst({
+        where: {
+          OR: [
+            { userId: user.id },
+            { email: user.email }
+          ]
+        }
+      })
+    )
     if (linkedEmployee && linkedEmployee.status === 'INACTIVE') {
       throw new Error('Your employee portal is currently inactive. Please contact HR.')
     }

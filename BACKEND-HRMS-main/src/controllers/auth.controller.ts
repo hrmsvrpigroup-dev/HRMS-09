@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 
 import { authService } from '../services/auth.service'
 import { tenantService } from '../services/tenant.service'
-import { prisma } from '../config/database'
+import { prisma, isTransientDbError } from '../config/database'
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt.utils'
 import { sendError, sendSuccess } from '../utils/response.utils'
 import { AuthRequest } from '../middleware/auth.middleware'
@@ -48,8 +48,16 @@ export const authController = {
         'Login successful'
       )
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Login failed'
-      return res.status(401).json({ success: false, message })
+      if (isTransientDbError(error)) {
+        return res.status(503).json({
+          success: false,
+          message: 'Database is waking up or temporarily busy. Please try again in a few seconds.',
+        })
+      }
+      const rawMessage = error instanceof Error ? error.message : 'Login failed'
+      const isInternalPrismaTrace = rawMessage.includes('prisma.') || rawMessage.includes('invocation in')
+      const message = isInternalPrismaTrace ? 'Unable to sign in right now. Please try again.' : rawMessage
+      return res.status(isInternalPrismaTrace ? 500 : 401).json({ success: false, message })
     }
   },
 

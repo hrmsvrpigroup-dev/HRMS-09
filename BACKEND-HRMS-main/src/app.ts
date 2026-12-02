@@ -8,6 +8,7 @@ import helmet from 'helmet'
 import morgan from 'morgan'
 
 import routes from './routes'
+import { prisma } from './config/database'
 import { errorHandler, notFoundHandler } from './middleware/error.middleware'
 import { resolveTenant } from './middleware/tenant.middleware'
 
@@ -147,10 +148,17 @@ app.get('/', (_req, res) => {
 })
 
 // Health check route that bypasses tenant resolution
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
+  let dbHealthy = true
+  try {
+    await prisma.$queryRaw`SELECT 1`
+  } catch {
+    dbHealthy = false
+  }
   return res.status(200).json({
     success: true,
     message: 'HRMS API is healthy',
+    db: dbHealthy ? 'connected' : 'waking',
     timestamp: new Date().toISOString(),
   })
 })
