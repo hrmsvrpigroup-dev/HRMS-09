@@ -27,9 +27,12 @@ export type AttendanceItem = {
 export type DeviceInfoPayload = {
   device?: string
   os?: string
+  model?: string
+  browser?: string
   lat?: number
   lng?: number
   address?: string
+  locationSource?: string
 }
 
 export const attendanceApi = {

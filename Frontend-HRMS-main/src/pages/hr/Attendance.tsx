@@ -625,8 +625,13 @@ export default function Attendance() {
                       {(() => {
                         if (!log.clockIn) return <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>—</span>
                         const meta = parseLoginMethodMeta(log.loginMethod)
-                        const isMobile = meta.device === 'Mobile'
+                        const isMobile = meta.device === 'Mobile' || meta.device === 'Tablet'
                         const hasCoords = typeof meta.lat === 'number' && typeof meta.lng === 'number'
+                        const deviceLabel = [
+                          meta.device,
+                          meta.os && meta.os !== 'Other' ? meta.os : null,
+                        ].filter(Boolean).join(' · ')
+                        const detailSub = [meta.model, meta.browser].filter(Boolean).join(' · ')
                         return (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                             <span
@@ -643,15 +648,15 @@ export default function Attendance() {
                                 color: isMobile ? '#6d28d9' : '#1d4ed8',
                                 border: `1px solid ${isMobile ? '#ddd6fe' : '#bfdbfe'}`,
                               }}
-                              title={meta.os ? `${meta.device} (${meta.os})` : meta.device}
+                              title={detailSub ? `${deviceLabel} (${detailSub})` : deviceLabel}
                             >
                               {isMobile ? <Smartphone size={11} /> : <Laptop size={11} />}
-                              <span>{meta.device}{meta.os && meta.os !== 'Other' ? ` · ${meta.os}` : ''}</span>
+                              <span>{deviceLabel}{meta.model ? ` (${meta.model})` : ''}</span>
                             </span>
-                            {hasCoords && (
+                            {(hasCoords || meta.address) && (
                               <a
-                                href={`https://www.google.com/maps?q=${meta.lat},${meta.lng}`}
-                                target="_blank"
+                                href={hasCoords ? `https://www.google.com/maps?q=${meta.lat},${meta.lng}` : '#'}
+                                target={hasCoords ? '_blank' : undefined}
                                 rel="noopener noreferrer"
                                 style={{
                                   display: 'inline-flex',
@@ -659,13 +664,16 @@ export default function Attendance() {
                                   gap: '4px',
                                   fontSize: '0.71rem',
                                   fontWeight: 600,
-                                  color: '#0f766e',
+                                  color: meta.locationSource === 'IP' ? '#64748b' : '#0f766e',
                                   textDecoration: 'none',
                                 }}
-                                title={`${meta.lat}, ${meta.lng}`}
+                                title={hasCoords ? `${meta.lat}, ${meta.lng} (${meta.locationSource || 'GPS'})` : meta.address}
                               >
                                 <MapPin size={11} />
-                                <span>{meta.address || `${meta.lat?.toFixed(4)}, ${meta.lng?.toFixed(4)}`}</span>
+                                <span>
+                                  {meta.address || `${meta.lat?.toFixed(4)}, ${meta.lng?.toFixed(4)}`}
+                                  {meta.locationSource === 'IP' ? ' (Approx)' : ''}
+                                </span>
                               </a>
                             )}
                           </div>

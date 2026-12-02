@@ -187,7 +187,7 @@ export const mobileQrController = {
         return sendSuccess(res, { alreadyClockedIn: true }, 'Already clocked in today — attendance confirmed.')
       }
 
-      const loginMethodMeta = buildLoginMetadata(req, 'MOBILE_QR', deviceInfo)
+      const loginMethodMeta = await buildLoginMetadata(req, 'MOBILE_QR', deviceInfo)
 
       const attendance = await prisma.attendance.upsert({
         where: { tenantId_employeeId_date: { tenantId, employeeId: employee.id, date: todayDate } },

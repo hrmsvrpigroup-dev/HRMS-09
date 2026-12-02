@@ -9466,7 +9466,6 @@ export default function Recruitment({ defaultTab }: RecruitmentProps = {}) {
                                     className="rec-search-input"
                                     style={{ width: '100%', height: '32px', paddingLeft: '0.5rem', background: '#fff', border: '1px solid #d8b4fe', borderRadius: '0.45rem', fontSize: '0.72rem', fontWeight: 700, color: '#0f172a' }}
                                     value={c.callLetterDesignation || ''}
-... [truncated for diff preview]
                                     onChange={e => handleUpdateCandidateCallLetter(c.id, { designation: e.target.value })}
                                     placeholder=""
                                   />

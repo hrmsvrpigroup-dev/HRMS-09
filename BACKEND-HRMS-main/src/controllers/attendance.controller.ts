@@ -161,7 +161,7 @@ export const attendanceController = {
       }
       const actualPhoto = clockInPhoto || faceImage
       const baseMethod = qrData ? 'QR' : actualPhoto ? 'WEBCAM' : 'PORTAL'
-      const loginMethodMeta = buildLoginMetadata(req, baseMethod, deviceInfo)
+      const loginMethodMeta = await buildLoginMetadata(req, baseMethod, deviceInfo)
 
       // 1. Live Selfie / Facial Check
       if (!actualPhoto && !qrData && (employee.attendanceType === 'FACIAL' || employee.attendanceType === 'BOTH')) {
