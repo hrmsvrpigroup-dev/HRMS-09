@@ -50,7 +50,8 @@ export const authService = {
             { userId: user.id },
             { email: user.email }
           ]
-        }
+        },
+        select: { id: true, status: true },
       })
     )
     if (linkedEmployee && linkedEmployee.status === 'INACTIVE') {
