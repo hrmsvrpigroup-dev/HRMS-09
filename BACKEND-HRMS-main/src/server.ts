@@ -55,6 +55,11 @@ const bootstrap = async () => {
 
   await authService.ensureSuperAdmin()
 
+  // Keep PostgreSQL connection pool warm to prevent idle disconnects
+  setInterval(() => {
+    prisma.$queryRaw`SELECT 1`.catch(() => {})
+  }, 4 * 60 * 1000).unref()
+
   // Delay startup background jobs slightly so cold-start user requests get full DB/CPU priority
   setTimeout(() => {
     runAttendanceJob().catch((err) => console.error('[JOBS] Initial run of attendance job failed:', err))

@@ -104,13 +104,34 @@ export default function Login() {
     logout()
   }, [logout])
 
+  // Pre-warm Render backend & PostgreSQL pool as soon as the Sign In page opens
+  useEffect(() => {
+    api.get('/health', { timeout: 60000 }).catch(() => {})
+  }, [])
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
     setLoading(true)
     setError('')
 
+    const attemptLogin = () =>
+      api.post<LoginResponse>('/auth/login', { email: email.trim(), password, subdomain: currentSubdomain }, { timeout: 60000 })
+
     try {
-      const response = await api.post<LoginResponse>('/auth/login', { email: email.trim(), password, subdomain: currentSubdomain })
+      let response
+      try {
+        response = await attemptLogin()
+      } catch (firstErr: any) {
+        // Auto-retry once if Render or DB is still waking up from idle
+        if (!firstErr.response || [502, 503, 504].includes(firstErr.response?.status)) {
+          setError('Waking up server, signing you in...')
+          await new Promise((resolve) => setTimeout(resolve, 4000))
+          setError('')
+          response = await attemptLogin()
+        } else {
+          throw firstErr
+        }
+      }
 
       if (!response.data || response.data.success === false) {
         setError((response.data as any)?.message || 'Invalid credentials. Please try again.')
