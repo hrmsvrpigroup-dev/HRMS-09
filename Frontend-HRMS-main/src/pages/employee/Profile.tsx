@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../../store/auth.store'
 import { 
@@ -144,7 +144,7 @@ export default function Profile() {
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const res = await employeeApi.getProfile()
+        const res = await employeeApi.getProfile({ lite: 'true' })
         const emp = res.data.data
         
         // Check if there is locally saved photo or signature
@@ -341,12 +341,27 @@ export default function Profile() {
     }
   }
 
-  // Fetch workspace employees for HR ID card customizer
+  const idCardCacheRef = useRef<Record<string, any>>({})
+
+  // Fetch workspace employees for HR ID card customizer (with instant sessionStorage cache)
   useEffect(() => {
     if (user?.role === 'HR') {
-      employeeApi.list().then(res => {
+      try {
+        const cachedRaw = sessionStorage.getItem('hrms_idcard_emp_list')
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw)
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setEmployees(parsed)
+          }
+        }
+      } catch {}
+
+      employeeApi.list({ compact: 'true' }).then(res => {
         if (res.data?.data) {
           setEmployees(res.data.data)
+          try {
+            sessionStorage.setItem('hrms_idcard_emp_list', JSON.stringify(res.data.data))
+          } catch {}
         }
       }).catch(err => {
         console.warn('Could not fetch employees for ID card studio', err)
@@ -452,10 +467,23 @@ export default function Profile() {
           photoRotate: 0,
         })
 
-        // Fetch detailed profile for this employee (including photo & signature)
-        employeeApi.getById(empId).then(res => {
+        // Fetch detailed profile for this employee (cached in-memory for instant re-selection)
+        const cachedDetail = idCardCacheRef.current[empId]
+        if (cachedDetail) {
+          setLiveCardData(prev => ({
+            ...prev,
+            photo: cachedDetail.photo || prev.photo,
+            signature: cachedDetail.signature || prev.signature,
+            phone: cachedDetail.phone || prev.phone,
+            bloodGroup: cachedDetail.bloodGroup || prev.bloodGroup,
+          }))
+          return
+        }
+
+        employeeApi.getById(empId, { idCard: 'true' }).then(res => {
           const detail = res.data?.data
           if (detail) {
+            idCardCacheRef.current[empId] = detail
             setLiveCardData(prev => ({
               ...prev,
               photo: detail.photo || prev.photo,

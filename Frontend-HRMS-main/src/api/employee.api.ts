@@ -32,7 +32,8 @@ export type Employee = {
 }
 
 export const employeeApi = {
-  list: () => api.get<{ success: boolean; data: Employee[] }>('/employees'),
+  list: (params?: { compact?: string; status?: string }) =>
+    api.get<{ success: boolean; data: Employee[] }>('/employees', { params }),
   create: (data: {
     employeeCode: string
     firstName: string
@@ -47,11 +48,12 @@ export const employeeApi = {
   }) => api.post<{ success: boolean; data: Employee }>('/employees', data),
   getNextCode: () => api.get<{ success: boolean; data: { nextCode: string; currentMax: number } }>('/employees/next-code'),
   delete: (id: string) => api.delete<{ success: boolean; data: any }>(`/employees/${id}`),
-  getProfile: () => api.get<{ success: boolean; data: any }>('/employees/me'),
+  getProfile: (params?: { lite?: string }) => api.get<{ success: boolean; data: any }>('/employees/me', { params }),
   updateProfile: (data: any) => api.put<{ success: boolean; data: any; message: string }>('/employees/me/profile', data),
   updateSignature: (signature: string) => api.put<{ success: boolean; data: { signature: string; signatureUploadCount?: number } }>('/employees/me/signature', { signature }),
   updatePhoto: (photo: string) => api.put<{ success: boolean; data: { photo: string; photoUploadCount?: number } }>('/employees/me/photo', { photo }),
-  getById: (id: string) => api.get<{ success: boolean; data: any }>(`/employees/${id}`),
+  getById: (id: string, params?: { idCard?: string }) =>
+    api.get<{ success: boolean; data: any }>(`/employees/${id}`, { params }),
   update: (id: string, formData: FormData) => api.put<{ success: boolean; data: any }>(`/employees/${id}`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   }),

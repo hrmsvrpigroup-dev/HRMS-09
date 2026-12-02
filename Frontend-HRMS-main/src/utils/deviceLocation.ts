@@ -12,7 +12,6 @@ export interface CapturedDeviceInfo {
 function parseDeviceModelFromUA(ua: string): string | undefined {
   if (/iPhone/i.test(ua)) return 'iPhone'
   if (/iPad/i.test(ua)) return 'iPad'
-  // Android UA typically contains: (Linux; Android 13; SM-S918B Build/...) or (Linux; Android 10; K)
   const androidMatch = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|;|\))/i)
   if (androidMatch && androidMatch[1]) {
     const candidate = androidMatch[1].trim()
@@ -58,20 +57,17 @@ export async function detectDeviceAndOs(): Promise<{
   let model = parseDeviceModelFromUA(ua)
   const browser = detectBrowserFromUA(ua)
 
-  // iPadOS Safari / Desktop-mode iOS reports "Macintosh" with touch points
   if (os === 'Mac' && maxTouch > 1) {
     os = 'iPadOS'
     isTablet = true
     model = model || 'iPad'
   }
 
-  // Android Chrome/WebView in "Desktop site" mode reports "X11; Linux x86_64" with touch points & small screen
   if (os === 'Linux' && maxTouch > 1 && minScreen <= 900) {
     os = 'Android'
     isMobile = true
   }
 
-  // Use User-Agent Client Hints API (Chromium/Android/Edge/Windows) for exact device & model
   const uaData = typeof navigator !== 'undefined' ? (navigator as any).userAgentData : undefined
   if (uaData) {
     if (typeof uaData.mobile === 'boolean' && uaData.mobile) {
@@ -136,7 +132,6 @@ export async function captureDeviceAndLocation(): Promise<CapturedDeviceInfo> {
       maximumAge: 120000,
     })
   } catch {
-    // Fallback to fast network/Wi-Fi geolocation when high-accuracy GPS times out indoors
     try {
       locationSource = 'NETWORK'
       pos = await getPositionPromise({
@@ -216,7 +211,7 @@ export function parseLoginMethodMeta(raw?: string | null): ParsedLoginMeta {
         locationSource: parsed.locationSource,
       }
     } catch {
-      // fall through to legacy handling
+      // fall through
     }
   }
   if (raw === 'MOBILE_QR') {

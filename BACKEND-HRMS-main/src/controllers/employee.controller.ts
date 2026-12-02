@@ -30,6 +30,7 @@ export const employeeController = {
     }
 
     try {
+      const isLite = req.query.lite === 'true'
       const employee = await prisma.employee.findUnique({
         where: { userId },
         include: {
@@ -39,8 +40,7 @@ export const employeeController = {
           payrollDetails: true,
           addressInfo: true,
           emergencyContact: true,
-          onboardingDocs: true,
-          documents: true,
+          ...(isLite ? {} : { onboardingDocs: true, documents: true }),
         }
       })
 
@@ -472,39 +472,52 @@ export const employeeController = {
       const takeNum = limit ? parseInt(limit, 10) : (take ? parseInt(take, 10) : undefined)
       const skipNum = skip ? parseInt(skip, 10) : (page && takeNum ? (parseInt(page, 10) - 1) * takeNum : undefined)
 
+      const isCompact = req.query.compact === 'true'
       const employees = await prisma.employee.findMany({
         where: whereClause,
-        select: {
-          id: true,
-          employeeCode: true,
-          firstName: true,
-          lastName: true,
-          email: true,
-          personalEmail: true,
-          phone: true,
-          gender: true,
-          bloodGroup: true,
-          ...(req.query.includeMedia === 'true' ? { photo: true, signature: true } : {}),
-          // Exclude large base64 strings (photo & signature exceed 85MB combined) from bulk roster
-          // to prevent Node.js Out-Of-Memory, timeouts, and 502 Bad Gateway crashes.
-          // Single employee details/cards fetch on-demand via GET /employees/:id or /employees/me.
-          joiningDate: true,
-          salaryGross: true,
-          status: true,
-          createdAt: true,
-          department: {
-            select: { id: true, name: true }
-          },
-          designation: {
-            select: { id: true, title: true }
-          },
-          manager: {
-            select: { id: true, firstName: true, lastName: true },
-          },
-          hrUser: {
-            select: { id: true, firstName: true, lastName: true, email: true },
-          },
-        },
+        select: isCompact
+          ? {
+              id: true,
+              employeeCode: true,
+              firstName: true,
+              lastName: true,
+              phone: true,
+              bloodGroup: true,
+              status: true,
+              department: { select: { id: true, name: true } },
+              designation: { select: { id: true, title: true } },
+            }
+          : {
+              id: true,
+              employeeCode: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+              personalEmail: true,
+              phone: true,
+              gender: true,
+              bloodGroup: true,
+              ...(req.query.includeMedia === 'true' ? { photo: true, signature: true } : {}),
+              // Exclude large base64 strings (photo & signature exceed 85MB combined) from bulk roster
+              // to prevent Node.js Out-Of-Memory, timeouts, and 502 Bad Gateway crashes.
+              // Single employee details/cards fetch on-demand via GET /employees/:id or /employees/me.
+              joiningDate: true,
+              salaryGross: true,
+              status: true,
+              createdAt: true,
+              department: {
+                select: { id: true, name: true }
+              },
+              designation: {
+                select: { id: true, title: true }
+              },
+              manager: {
+                select: { id: true, firstName: true, lastName: true },
+              },
+              hrUser: {
+                select: { id: true, firstName: true, lastName: true, email: true },
+              },
+            },
         orderBy: { createdAt: 'desc' },
         ...(takeNum ? { take: takeNum } : {}),
         ...(skipNum ? { skip: skipNum } : {}),
@@ -817,6 +830,28 @@ export const employeeController = {
     }
 
     try {
+      if (req.query.idCard === 'true') {
+        const cardEmp = await prisma.employee.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            tenantId: true,
+            employeeCode: true,
+            firstName: true,
+            lastName: true,
+            phone: true,
+            bloodGroup: true,
+            photo: true,
+            signature: true,
+            designation: { select: { title: true } },
+          },
+        })
+        if (!cardEmp || cardEmp.tenantId !== tenantId) {
+          return sendError(res, 'Employee not found', 404)
+        }
+        return sendSuccess(res, cardEmp)
+      }
+
       const employee = await prisma.employee.findUnique({
         where: { id },
         include: {
