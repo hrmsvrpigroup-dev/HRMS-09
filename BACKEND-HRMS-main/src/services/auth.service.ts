@@ -67,10 +67,11 @@ export const authService = {
       throw new Error('Invalid email, username or password')
     }
 
-    await prisma.user.update({
+    // Update lastLoginAt in background so login response is faster
+    prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
-    })
+    }).catch(() => {})
 
     return { user }
   },

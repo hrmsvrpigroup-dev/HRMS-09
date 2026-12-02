@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 
 import { authService } from '../services/auth.service'
 import { tenantService } from '../services/tenant.service'
-import { prisma, isTransientDbError } from '../config/database'
+import { prisma, isTransientDbError, withDbRetry } from '../config/database'
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt.utils'
 import { sendError, sendSuccess } from '../utils/response.utils'
 import { AuthRequest } from '../middleware/auth.middleware'
@@ -115,17 +115,19 @@ export const authController = {
         return sendError(res, 'Email or username is required', 422)
       }
 
-      const user = await prisma.user.findFirst({
-        where: {
-          OR: [
-            { email: { equals: emailOrUsername, mode: 'insensitive' } },
-            { username: { equals: emailOrUsername, mode: 'insensitive' } },
-          ],
-        },
-        include: {
-          tenant: true,
-        },
-      })
+      const user = await withDbRetry(() =>
+        prisma.user.findFirst({
+          where: {
+            OR: [
+              { email: { equals: emailOrUsername, mode: 'insensitive' } },
+              { username: { equals: emailOrUsername, mode: 'insensitive' } },
+            ],
+          },
+          include: {
+            tenant: true,
+          },
+        })
+      )
 
       // Always return success to prevent user enumeration
       if (!user) {
@@ -173,7 +175,10 @@ export const authController = {
 
       return sendSuccess(res, null, 'If that account exists, a reset link has been sent.')
     } catch (error: any) {
-      return sendError(res, error.message || 'Failed to process request', 500)
+      if (isTransientDbError(error)) {
+        return sendError(res, 'Database is waking up or temporarily busy. Please try again in a few seconds.', 503)
+      }
+      return sendError(res, 'Failed to process request. Please try again.', 500)
     }
   },
 
@@ -188,12 +193,14 @@ export const authController = {
         return sendError(res, 'Password must be at least 8 characters', 422)
       }
 
-      const user = await prisma.user.findFirst({
-        where: {
-          passwordResetToken: token,
-          passwordResetExpiry: { gt: new Date() },
-        },
-      })
+      const user = await withDbRetry(() =>
+        prisma.user.findFirst({
+          where: {
+            passwordResetToken: token,
+            passwordResetExpiry: { gt: new Date() },
+          },
+        })
+      )
 
       if (!user) {
         return sendError(res, 'Invalid or expired reset token', 400)
@@ -222,7 +229,10 @@ export const authController = {
 
       return sendSuccess(res, null, 'Password reset successfully. You can now log in.')
     } catch (error: any) {
-      return sendError(res, error.message || 'Failed to reset password', 500)
+      if (isTransientDbError(error)) {
+        return sendError(res, 'Database is waking up or temporarily busy. Please try again in a few seconds.', 503)
+      }
+      return sendError(res, 'Failed to reset password. Please try again.', 500)
     }
   },
 

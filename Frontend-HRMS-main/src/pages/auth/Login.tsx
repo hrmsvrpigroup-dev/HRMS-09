@@ -58,6 +58,7 @@ export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [loadingMessage, setLoadingMessage] = useState('Signing in...')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -112,10 +113,15 @@ export default function Login() {
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
     setLoading(true)
+    setLoadingMessage('Signing in...')
     setError('')
 
     const attemptLogin = () =>
-      api.post<LoginResponse>('/auth/login', { email: email.trim(), password, subdomain: currentSubdomain }, { timeout: 60000 })
+      api.post<LoginResponse>(
+        '/auth/login',
+        { email: email.trim(), password, subdomain: currentSubdomain },
+        { timeout: 25000, _skipRetry: true } as any
+      )
 
     try {
       let response
@@ -124,9 +130,9 @@ export default function Login() {
       } catch (firstErr: any) {
         // Auto-retry once if Render or DB is still waking up from idle
         if (!firstErr.response || [502, 503, 504].includes(firstErr.response?.status)) {
-          setError('Waking up server, signing you in...')
-          await new Promise((resolve) => setTimeout(resolve, 4000))
-          setError('')
+          setLoadingMessage('Waking up server...')
+          await new Promise((resolve) => setTimeout(resolve, 3000))
+          setLoadingMessage('Signing in...')
           response = await attemptLogin()
         } else {
           throw firstErr
@@ -375,8 +381,26 @@ export default function Login() {
 
                 {error && <p className="sunset-error-text">{error}</p>}
 
-                <button type="submit" disabled={loading} className="sunset-btn-primary">
-                  {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Log In'}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="sunset-btn-primary"
+                  style={loading ? {
+                    background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+                    opacity: 0.9,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    cursor: 'wait',
+                  } : undefined}
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      <span>{loadingMessage}</span>
+                    </>
+                  ) : 'Log In'}
                 </button>
 
                 {!isSuperAdminPortal && currentSubdomain === '' && (

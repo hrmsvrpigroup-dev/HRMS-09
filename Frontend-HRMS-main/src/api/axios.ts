@@ -51,7 +51,7 @@ api.interceptors.response.use(
         error.code === 'ERR_NETWORK' ||
         [502, 503, 504].includes(error.response?.status))
 
-    if (isNetworkOrGatewayError && (originalRequest._retryCount || 0) < 3) {
+    if (isNetworkOrGatewayError && !originalRequest._skipRetry && (originalRequest._retryCount || 0) < 3) {
       originalRequest._retryCount = (originalRequest._retryCount || 0) + 1
       const delayMs = originalRequest._retryCount * 3000
       await new Promise((resolve) => setTimeout(resolve, delayMs))

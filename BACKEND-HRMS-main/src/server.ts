@@ -60,22 +60,22 @@ const bootstrap = async () => {
     prisma.$queryRaw`SELECT 1`.catch(() => {})
   }, 4 * 60 * 1000).unref()
 
-  // Delay startup background jobs slightly so cold-start user requests get full DB/CPU priority
-  setTimeout(() => {
-    runAttendanceJob().catch((err) => console.error('[JOBS] Initial run of attendance job failed:', err))
-  }, 20 * 1000)
-  setInterval(() => {
-    runAttendanceJob().catch((err) => console.error('[JOBS] Periodic run of attendance job failed:', err))
-  }, 5 * 60 * 1000)
+  // Run heavy background sync jobs only in production so local dev hot-reloads don't load the live DB
+  if (process.env.NODE_ENV === 'production') {
+    setTimeout(() => {
+      runAttendanceJob().catch((err) => console.error('[JOBS] Initial run of attendance job failed:', err))
+    }, 20 * 1000)
+    setInterval(() => {
+      runAttendanceJob().catch((err) => console.error('[JOBS] Periodic run of attendance job failed:', err))
+    }, 5 * 60 * 1000)
 
-  // Trigger background backfill sync to Google Sheets after startup settles, and repeat every 15 minutes
-  // so daily attendance tabs (YYYY-MM-DD) and clock-in/out updates stay synced automatically with zero data loss.
-  setTimeout(() => {
-    syncAllAttendanceToGoogleSheet().catch((err) => console.error('[GOOGLE_SHEETS] Startup sync failed:', err))
-  }, 30 * 1000)
-  setInterval(() => {
-    syncAllAttendanceToGoogleSheet().catch((err) => console.error('[GOOGLE_SHEETS] Periodic daily sync failed:', err))
-  }, 15 * 60 * 1000)
+    setTimeout(() => {
+      syncAllAttendanceToGoogleSheet().catch((err) => console.error('[GOOGLE_SHEETS] Startup sync failed:', err))
+    }, 30 * 1000)
+    setInterval(() => {
+      syncAllAttendanceToGoogleSheet().catch((err) => console.error('[GOOGLE_SHEETS] Periodic daily sync failed:', err))
+    }, 15 * 60 * 1000)
+  }
 
   // Keep-alive self ping to prevent Render free-tier instance from sleeping (every 10 minutes)
   const KEEP_ALIVE_URL = process.env.BACKEND_PUBLIC_URL || 'https://hrms-09-1.onrender.com/api/health'

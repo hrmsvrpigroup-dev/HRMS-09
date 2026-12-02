@@ -7,10 +7,21 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
 }
 
+function getTunedDatabaseUrl(): string | undefined {
+  const raw = process.env.DATABASE_URL
+  if (!raw) return undefined
+  if (raw.includes('connection_limit=')) return raw
+  const sep = raw.includes('?') ? '&' : '?'
+  return `${raw}${sep}connection_limit=5&pool_timeout=20`
+}
+
+const tunedUrl = getTunedDatabaseUrl()
+
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
-    log: process.env.NODE_ENV === 'development' ? ['query', 'error'] : ['error'],
+    ...(tunedUrl ? { datasources: { db: { url: tunedUrl } } } : {}),
+    log: process.env.NODE_ENV === 'development' ? ['error'] : ['error'],
   })
 
 globalForPrisma.prisma = prisma
