@@ -342,8 +342,34 @@ export default function Profile() {
   }
 
   const idCardCacheRef = useRef<Record<string, any>>({})
+  const [employeesLoading, setEmployeesLoading] = useState<boolean>(false)
 
-  // Fetch workspace employees for HR ID card customizer (with instant sessionStorage cache)
+  const loadWorkspaceEmployees = async (retriesLeft = 2) => {
+    setEmployeesLoading(true)
+    try {
+      const res = await employeeApi.list({ compact: 'true' })
+      const list = res.data?.data
+      if (Array.isArray(list)) {
+        setEmployees(list)
+        try {
+          if (list.length > 0) {
+            sessionStorage.setItem('hrms_idcard_emp_list', JSON.stringify(list))
+          }
+        } catch {}
+        setEmployeesLoading(false)
+        return
+      }
+    } catch (err) {
+      if (retriesLeft > 0) {
+        setTimeout(() => loadWorkspaceEmployees(retriesLeft - 1), 1200)
+        return
+      }
+      console.warn('Could not fetch employees for ID card studio', err)
+    }
+    setEmployeesLoading(false)
+  }
+
+  // Fetch workspace employees for HR ID card customizer (with instant sessionStorage cache + auto-retry)
   useEffect(() => {
     if (user?.role === 'HR') {
       try {
@@ -356,16 +382,7 @@ export default function Profile() {
         }
       } catch {}
 
-      employeeApi.list({ compact: 'true' }).then(res => {
-        if (res.data?.data) {
-          setEmployees(res.data.data)
-          try {
-            sessionStorage.setItem('hrms_idcard_emp_list', JSON.stringify(res.data.data))
-          } catch {}
-        }
-      }).catch(err => {
-        console.warn('Could not fetch employees for ID card studio', err)
-      })
+      loadWorkspaceEmployees(2)
     }
   }, [user?.role])
 
@@ -1464,7 +1481,20 @@ export default function Profile() {
                     <div className="studio-card">
                       <div className="studio-card-title">
                         <span>Select Member / Target Personnel</span>
-                        <span className="badge-count">{employees.length + 1} Available</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span className="badge-count">
+                            {employeesLoading && employees.length === 0 ? 'Loading...' : `${employees.length + 1} Available`}
+                          </span>
+                          {!employeesLoading && employees.length === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => loadWorkspaceEmployees(1)}
+                              style={{ border: '1px solid #cbd5e1', background: '#fff', borderRadius: '6px', padding: '2px 7px', fontSize: '0.72rem', fontWeight: 700, color: '#2563eb', cursor: 'pointer' }}
+                            >
+                              ↻ Retry
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <div className="employee-search-bar" style={{ marginBottom: '12px', position: 'relative' }}>

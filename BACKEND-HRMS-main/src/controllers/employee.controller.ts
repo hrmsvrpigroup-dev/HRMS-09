@@ -1,5 +1,5 @@
 import { Response } from 'express'
-import { prisma } from '../config/database'
+import { prisma, withDbRetry } from '../config/database'
 import { AuthRequest } from '../middleware/auth.middleware'
 import { sendError, sendSuccess } from '../utils/response.utils'
 import { hashPassword } from '../utils/password.utils'
@@ -473,55 +473,57 @@ export const employeeController = {
       const skipNum = skip ? parseInt(skip, 10) : (page && takeNum ? (parseInt(page, 10) - 1) * takeNum : undefined)
 
       const isCompact = req.query.compact === 'true'
-      const employees = await prisma.employee.findMany({
-        where: whereClause,
-        select: isCompact
-          ? {
-              id: true,
-              employeeCode: true,
-              firstName: true,
-              lastName: true,
-              phone: true,
-              bloodGroup: true,
-              status: true,
-              department: { select: { id: true, name: true } },
-              designation: { select: { id: true, title: true } },
-            }
-          : {
-              id: true,
-              employeeCode: true,
-              firstName: true,
-              lastName: true,
-              email: true,
-              personalEmail: true,
-              phone: true,
-              gender: true,
-              bloodGroup: true,
-              ...(req.query.includeMedia === 'true' ? { photo: true, signature: true } : {}),
-              // Exclude large base64 strings (photo & signature exceed 85MB combined) from bulk roster
-              // to prevent Node.js Out-Of-Memory, timeouts, and 502 Bad Gateway crashes.
-              // Single employee details/cards fetch on-demand via GET /employees/:id or /employees/me.
-              joiningDate: true,
-              salaryGross: true,
-              status: true,
-              createdAt: true,
-              department: {
-                select: { id: true, name: true }
+      const employees = await withDbRetry(() =>
+        prisma.employee.findMany({
+          where: whereClause,
+          select: isCompact
+            ? {
+                id: true,
+                employeeCode: true,
+                firstName: true,
+                lastName: true,
+                phone: true,
+                bloodGroup: true,
+                status: true,
+                department: { select: { id: true, name: true } },
+                designation: { select: { id: true, title: true } },
+              }
+            : {
+                id: true,
+                employeeCode: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                personalEmail: true,
+                phone: true,
+                gender: true,
+                bloodGroup: true,
+                ...(req.query.includeMedia === 'true' ? { photo: true, signature: true } : {}),
+                // Exclude large base64 strings (photo & signature exceed 85MB combined) from bulk roster
+                // to prevent Node.js Out-Of-Memory, timeouts, and 502 Bad Gateway crashes.
+                // Single employee details/cards fetch on-demand via GET /employees/:id or /employees/me.
+                joiningDate: true,
+                salaryGross: true,
+                status: true,
+                createdAt: true,
+                department: {
+                  select: { id: true, name: true }
+                },
+                designation: {
+                  select: { id: true, title: true }
+                },
+                manager: {
+                  select: { id: true, firstName: true, lastName: true },
+                },
+                hrUser: {
+                  select: { id: true, firstName: true, lastName: true, email: true },
+                },
               },
-              designation: {
-                select: { id: true, title: true }
-              },
-              manager: {
-                select: { id: true, firstName: true, lastName: true },
-              },
-              hrUser: {
-                select: { id: true, firstName: true, lastName: true, email: true },
-              },
-            },
-        orderBy: { createdAt: 'desc' },
-        ...(takeNum ? { take: takeNum } : {}),
-        ...(skipNum ? { skip: skipNum } : {}),
-      })
+          orderBy: { createdAt: 'desc' },
+          ...(takeNum ? { take: takeNum } : {}),
+          ...(skipNum ? { skip: skipNum } : {}),
+        })
+      )
 
       if (req.query.includeMedia !== 'true') {
         if (employeeListCache.size > 100) employeeListCache.clear()
