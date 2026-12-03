@@ -5,12 +5,15 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Eye,
   Megaphone,
+  Monitor,
   PauseCircle,
   PlayCircle,
   Search,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   Users,
   X,
@@ -18,6 +21,8 @@ import {
 import { alertApi, PortalAlertCategory, PortalAlertItem, PortalAlertPriority } from '../../api/alert.api'
 import { Employee, employeeApi } from '../../api/employee.api'
 import { leaveApi } from '../../api/leave.api'
+import { renderLinkifiedText } from '../../utils/linkifyText'
+import PortalAlertPopupCard from '../../components/alerts/PortalAlertPopupCard'
 
 const CATEGORY_META: Record<PortalAlertCategory, { label: string; color: string; bg: string }> = {
   HOLIDAY: { label: 'Holiday Notice', color: '#be185d', bg: '#fdf2f8' },
@@ -43,6 +48,17 @@ export default function HRAlerts() {
   const [notice, setNotice] = useState('')
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null)
   const [selectedAlertModal, setSelectedAlertModal] = useState<PortalAlertItem | null>(null)
+  const [adjustingAlert, setAdjustingAlert] = useState<PortalAlertItem | null>(null)
+  const [desktopPreviewAlert, setDesktopPreviewAlert] = useState<{
+    title: string
+    message: string
+    category: PortalAlertCategory
+    priority: PortalAlertPriority
+    createdByName?: string | null
+    createdAt?: string
+    sourceAlert?: PortalAlertItem
+  } | null>(null)
+  const [previewAckStep, setPreviewAckStep] = useState(false)
 
   // Form state
   const [title, setTitle] = useState('')
@@ -117,6 +133,7 @@ export default function HRAlerts() {
         setAlerts((prev) => [res.data.data, ...prev])
         setTitle('')
         setMessage('')
+        setAdjustingAlert(null)
         setNotice(`✅ ${res.data.message}`)
       }
     } catch (err: any) {
@@ -148,6 +165,56 @@ export default function HRAlerts() {
     } catch (err: any) {
       setNotice(`❌ ${err?.response?.data?.message || 'Failed to delete alert'}`)
     }
+  }
+
+  const handleAdjustAlert = (a: PortalAlertItem) => {
+    setActiveTab('BROADCAST')
+    setAdjustingAlert(a)
+    setTitle(a.title)
+    setMessage(a.message)
+    setCategory(a.category)
+    setPriority(a.priority)
+    setShowAsPopup(a.showAsPopup)
+    setTargetAllUnderHr(a.targetAllUnderHr)
+    setSelectedEmpIds(new Set((a.recipients || []).map((r) => r.employeeId)))
+    setSelectedAlertModal(null)
+    setDesktopPreviewAlert(null)
+    setNotice(`✏️ Loaded "${a.title}" into editor. Adjust the details and click Send Portal Popup Alert.`)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleCancelAdjust = () => {
+    setAdjustingAlert(null)
+    setTitle('')
+    setMessage('')
+    setSelectedEmpIds(new Set())
+    setTargetAllUnderHr(false)
+    setNotice('')
+  }
+
+  const handleOpenDraftPreview = () => {
+    setPreviewAckStep(false)
+    setDesktopPreviewAlert({
+      title: title.trim() || 'Sample Holiday / Urgent Notice',
+      message: message.trim() || 'Write your popup message on the left to see how it appears on every targeted employee’s desktop.',
+      category,
+      priority,
+      createdByName: 'HR Team',
+      createdAt: new Date().toISOString(),
+    })
+  }
+
+  const handleOpenAlertPreview = (a: PortalAlertItem) => {
+    setPreviewAckStep(false)
+    setDesktopPreviewAlert({
+      title: a.title,
+      message: a.message,
+      category: a.category,
+      priority: a.priority,
+      createdByName: a.createdByName || 'HR Team',
+      createdAt: a.createdAt,
+      sourceAlert: a,
+    })
   }
 
   return (
@@ -223,7 +290,7 @@ export default function HRAlerts() {
                 <span style={{ width: 26, height: 26, borderRadius: 8, background: '#eef2ff', color: '#4f46e5', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Send size={13} />
                 </span>
-                Send Portal Alert
+                {adjustingAlert ? 'Adjust & Re-send Alert' : 'Send Portal Alert'}
               </h3>
               <label style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999,
@@ -240,6 +307,21 @@ export default function HRAlerts() {
                 Login Popup
               </label>
             </div>
+
+            {adjustingAlert && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 9, background: '#eef2ff', border: '1px solid #c7d2fe', fontSize: 11.5, color: '#3730a3', fontWeight: 700 }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  Adjusting: {adjustingAlert.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCancelAdjust}
+                  style={{ border: 'none', background: '#ffffff', color: '#4338ca', borderRadius: 6, padding: '2px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
               <label style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>
@@ -477,27 +559,52 @@ export default function HRAlerts() {
               )}
             </div>
 
-            <button
-              type="submit"
-              disabled={sending}
-              style={{
-                padding: '10px 14px',
-                borderRadius: 10,
-                border: 'none',
-                background: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
-                color: '#fff',
-                fontWeight: 700,
-                fontSize: 13.5,
-                cursor: sending ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 7,
-                boxShadow: '0 4px 12px rgba(79,70,229,0.22)',
-              }}
-            >
-              <Send size={14} /> {sending ? 'Publishing...' : 'Send Portal Popup Alert'}
-            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                onClick={handleOpenDraftPreview}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontWeight: 700,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  flexShrink: 0,
+                }}
+                title="Preview how this popup looks on Employee Desktop"
+              >
+                <Eye size={14} /> Preview
+              </button>
+              <button
+                type="submit"
+                disabled={sending}
+                style={{
+                  flex: 1,
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
+                  color: '#fff',
+                  fontWeight: 700,
+                  fontSize: 13.5,
+                  cursor: sending ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 7,
+                  boxShadow: '0 4px 12px rgba(79,70,229,0.22)',
+                }}
+              >
+                <Send size={14} /> {sending ? 'Publishing...' : adjustingAlert ? 'Publish Adjusted Alert' : 'Send Portal Popup Alert'}
+              </button>
+            </div>
           </form>
 
           {/* Right: Active & Past Alerts */}
@@ -561,7 +668,31 @@ export default function HRAlerts() {
                           <Users size={11} /> {a.acknowledgedCount} / {a.totalTargets} Acknowledged
                         </span>
 
-                        <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAlertPreview(a)}
+                            style={{
+                              padding: '4px 9px', borderRadius: 8, border: '1px solid #c7d2fe', background: '#eef2ff',
+                              color: '#4338ca', fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
+                              display: 'inline-flex', alignItems: 'center', gap: 4,
+                            }}
+                            title="Preview on Employee Desktop"
+                          >
+                            <Eye size={12} /> Preview
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustAlert(a)}
+                            style={{
+                              padding: '4px 9px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc',
+                              color: '#334155', fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
+                              display: 'inline-flex', alignItems: 'center', gap: 4,
+                            }}
+                            title="Load into editor to adjust"
+                          >
+                            <SlidersHorizontal size={12} /> Adjust
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleToggle(a.id)}
@@ -642,19 +773,35 @@ export default function HRAlerts() {
                     Sent on {new Date(selectedAlertModal.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAlertModal(null)}
-                  aria-label="Close alert details"
-                  style={{ width: 32, height: 32, borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
-                >
-                  <X size={16} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAlertPreview(selectedAlertModal)}
+                    style={{ height: 32, padding: '0 10px', borderRadius: 8, border: '1px solid #c7d2fe', background: '#eef2ff', color: '#4338ca', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
+                  >
+                    <Eye size={13} /> Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAdjustAlert(selectedAlertModal)}
+                    style={{ height: 32, padding: '0 10px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
+                  >
+                    <SlidersHorizontal size={13} /> Adjust
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAlertModal(null)}
+                    aria-label="Close alert details"
+                    style={{ width: 32, height: 32, borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
 
               <div style={{ padding: '18px 22px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div style={{ padding: '14px 16px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 13.5, color: '#1e293b', lineHeight: 1.6, whiteSpace: 'pre-line' }}>
-                  {selectedAlertModal.message}
+                  {renderLinkifiedText(selectedAlertModal.message)}
                 </div>
 
                 <div>
@@ -680,6 +827,167 @@ export default function HRAlerts() {
           </div>
         )
       })()}
+      {/* Employee Desktop Popup Preview Modal */}
+      {desktopPreviewAlert && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Employee Desktop Preview"
+          onClick={(e) => { if (e.target === e.currentTarget) setDesktopPreviewAlert(null) }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1250,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div style={{
+            width: '100%',
+            maxWidth: 960,
+            borderRadius: 18,
+            overflow: 'hidden',
+            background: '#0f172a',
+            border: '1px solid #334155',
+            boxShadow: '0 28px 80px rgba(0,0,0,0.45)',
+            display: 'flex',
+            flexDirection: 'column',
+          }}>
+            {/* Desktop Browser Chrome Header */}
+            <div style={{
+              padding: '10px 14px',
+              background: '#1e293b',
+              borderBottom: '1px solid #334155',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#ef4444' }} />
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f59e0b' }} />
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e' }} />
+                </div>
+                <div style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '4px 12px',
+                  borderRadius: 8,
+                  background: '#0f172a',
+                  color: '#cbd5e1',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                }}>
+                  <Monitor size={12} color="#818cf8" />
+                  Employee Desktop View · hrmsvrpigroup.com/employee
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (desktopPreviewAlert.sourceAlert) {
+                      handleAdjustAlert(desktopPreviewAlert.sourceAlert)
+                    } else {
+                      setDesktopPreviewAlert(null)
+                    }
+                  }}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: 8,
+                    border: '1px solid #475569',
+                    background: '#334155',
+                    color: '#f8fafc',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <SlidersHorizontal size={12} /> Adjust
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDesktopPreviewAlert(null)}
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 8,
+                    border: '1px solid #475569',
+                    background: '#0f172a',
+                    color: '#cbd5e1',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                  aria-label="Close preview"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            {/* Simulated Employee Desktop Screen + Centered Popup */}
+            <div style={{
+              position: 'relative',
+              height: 'min(82vh, 640px)',
+              background: 'linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)',
+              display: 'flex',
+              overflow: 'hidden',
+            }}>
+              {/* Faint Employee Portal Sidebar + Dashboard Skeleton */}
+              <div style={{ width: 170, background: '#ffffff', borderRight: '1px solid #e2e8f0', padding: 14, display: 'flex', flexDirection: 'column', gap: 10, opacity: 0.55 }}>
+                <div style={{ height: 22, width: '75%', borderRadius: 6, background: '#e2e8f0' }} />
+                <div style={{ height: 28, borderRadius: 8, background: '#e0e7ff' }} />
+                <div style={{ height: 24, borderRadius: 8, background: '#f1f5f9' }} />
+                <div style={{ height: 24, borderRadius: 8, background: '#f1f5f9' }} />
+                <div style={{ height: 24, borderRadius: 8, background: '#f1f5f9' }} />
+              </div>
+              <div style={{ flex: 1, padding: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignContent: 'start', opacity: 0.45 }}>
+                <div style={{ height: 84, borderRadius: 12, background: '#ffffff', border: '1px solid #e2e8f0' }} />
+                <div style={{ height: 84, borderRadius: 12, background: '#ffffff', border: '1px solid #e2e8f0' }} />
+                <div style={{ gridColumn: '1 / -1', height: 180, borderRadius: 12, background: '#ffffff', border: '1px solid #e2e8f0' }} />
+              </div>
+
+              {/* Exact EmployeeLayout Popup Overlay */}
+              <div style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'rgba(15, 23, 42, 0.62)',
+                backdropFilter: 'blur(4px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 20,
+              }}>
+                <PortalAlertPopupCard
+                  title={desktopPreviewAlert.title}
+                  message={desktopPreviewAlert.message}
+                  category={desktopPreviewAlert.category}
+                  priority={desktopPreviewAlert.priority}
+                  createdByName={desktopPreviewAlert.createdByName}
+                  createdAt={desktopPreviewAlert.createdAt}
+                  confirmStep={previewAckStep}
+                  onRequestAck={() => setPreviewAckStep(true)}
+                  onCancelAck={() => setPreviewAckStep(false)}
+                  onConfirmAck={() => setDesktopPreviewAlert(null)}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
