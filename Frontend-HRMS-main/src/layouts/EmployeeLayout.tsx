@@ -4,6 +4,7 @@ import { useAuthStore } from '../store/auth.store'
 import { useEmployeeMonitor } from '../hooks/useEmployeeMonitor'
 import { alertApi, EmployeeActiveAlertItem } from '../api/alert.api'
 import PortalAlertPopupCard from '../components/alerts/PortalAlertPopupCard'
+import EmployeeSupportChatbot from '../components/chat/EmployeeSupportChatbot'
 import {
   Menu, Search, History, Bell, Mail, Home, Calendar, Edit3,
   Clock, FileText, FileBadge, CheckSquare, FilePlus, User, Settings,
@@ -374,6 +375,8 @@ export default function EmployeeLayout() {
           <Outlet />
         </main>
       </div>
+
+      <EmployeeSupportChatbot initialEmail={user?.email || ''} />
 
       {/* HR Portal Popup Alert Modal (Pilot Test / HR Broadcast) */}
       {activePopupAlerts.length > 0 && (() => {

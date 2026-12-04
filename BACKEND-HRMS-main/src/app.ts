@@ -112,6 +112,7 @@ const corsOptions: cors.CorsOptions = {
     'Origin',
     'x-tenant-id',
     'x-tenant-subdomain',
+    'x-chat-token',
     'Cache-Control',
     'Pragma',
     'Expires',

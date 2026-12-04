@@ -55,6 +55,7 @@ model Tenant {
   salaryAdvances    SalaryAdvance[]
   tenantDocuments   TenantDocument[]
   employeeRequests  EmployeeRequest[]
+  supportChatSessions SupportChatSession[]
 }
 
 enum TenantStatus {
@@ -198,6 +199,7 @@ model Employee {
   employeeRequests EmployeeRequest[]
   trainingParticipations TrainingParticipant[]
   portalAlertRecipients PortalAlertRecipient[]
+  supportChatSessions SupportChatSession[]
 
   @@unique([tenantId, employeeCode])
   @@index([tenantId, departmentId])
@@ -1133,4 +1135,52 @@ model PortalAlertRecipient {
 
   @@unique([alertId, employeeId])
   @@index([tenantId, employeeId])
+}
+
+enum SupportChatStatus {
+  COLLECTING_INFO
+  VERIFIED
+  IN_PROGRESS
+  RESOLVED
+  ESCALATED
+}
+
+model SupportChatSession {
+  id             String            @id @default(cuid())
+  tenantId       String
+  employeeId     String?
+  name           String
+  phone          String
+  email          String
+  isVerified     Boolean           @default(false)
+  category       String?
+  status         SupportChatStatus @default(COLLECTING_INFO)
+  currentStep    String            @default("ASK_CATEGORY")
+  resolutionNote String?           @db.Text
+  assignedHrName String?
+  assignedHrEmail String?
+  ticketCode     String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  resolvedAt     DateTime?
+
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee       Employee?         @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  messages       SupportChatMessage[]
+
+  @@index([tenantId, status, createdAt])
+  @@index([email])
+}
+
+model SupportChatMessage {
+  id          String             @id @default(cuid())
+  sessionId   String
+  sender      String
+  text        String             @db.Text
+  optionsJson Json?
+  createdAt   DateTime           @default(now())
+
+  session     SupportChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
 }

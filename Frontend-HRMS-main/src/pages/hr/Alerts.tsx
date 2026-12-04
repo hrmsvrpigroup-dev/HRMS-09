@@ -21,6 +21,7 @@ import {
 import { alertApi, PortalAlertCategory, PortalAlertItem, PortalAlertPriority } from '../../api/alert.api'
 import { Employee, employeeApi } from '../../api/employee.api'
 import { leaveApi } from '../../api/leave.api'
+import { supportChatApi, SupportChatSessionItem } from '../../api/supportChat.api'
 import { renderLinkifiedText } from '../../utils/linkifyText'
 import PortalAlertPopupCard from '../../components/alerts/PortalAlertPopupCard'
 
@@ -39,10 +40,12 @@ const PRIORITY_META: Record<PortalAlertPriority, { label: string; color: string;
 }
 
 export default function HRAlerts() {
-  const [activeTab, setActiveTab] = useState<'BROADCAST' | 'INCOMING'>('BROADCAST')
+  const [activeTab, setActiveTab] = useState<'BROADCAST' | 'INCOMING' | 'SUPPORT'>('BROADCAST')
   const [alerts, setAlerts] = useState<PortalAlertItem[]>([])
   const [employees, setEmployees] = useState<Employee[]>([])
   const [incomingLeaves, setIncomingLeaves] = useState<any[]>([])
+  const [supportTickets, setSupportTickets] = useState<SupportChatSessionItem[]>([])
+  const [expandedTicketId, setExpandedTicketId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
@@ -75,16 +78,18 @@ export default function HRAlerts() {
   const loadAll = async () => {
     setLoading(true)
     try {
-      const [alertRes, empRes, leaveRes] = await Promise.all([
+      const [alertRes, empRes, leaveRes, ticketRes] = await Promise.all([
         alertApi.list().catch(() => null),
         employeeApi.list().catch(() => null),
         leaveApi.getNotifications().catch(() => null),
+        supportChatApi.listHrTickets().catch(() => null),
       ])
       if (alertRes?.data?.data) setAlerts(alertRes.data.data)
       if (empRes?.data?.data) {
         setEmployees(empRes.data.data)
       }
       if (leaveRes?.data?.data) setIncomingLeaves(leaveRes.data.data)
+      if (ticketRes?.data?.data) setSupportTickets(ticketRes.data.data)
     } finally {
       setLoading(false)
     }
@@ -192,6 +197,18 @@ export default function HRAlerts() {
     setNotice('')
   }
 
+  const handleResolveSupportTicket = async (id: string) => {
+    try {
+      const res = await supportChatApi.updateHrTicket(id, { status: 'RESOLVED' })
+      if (res.data?.data) {
+        setSupportTickets((prev) => prev.map((t) => (t.id === id ? { ...t, status: 'RESOLVED' } : t)))
+        setNotice('✅ Support ticket marked as Resolved.')
+      }
+    } catch (err: any) {
+      setNotice(`❌ ${err?.response?.data?.message || 'Failed to update support ticket'}`)
+    }
+  }
+
   const handleOpenDraftPreview = () => {
     setPreviewAckStep(false)
     setDesktopPreviewAlert({
@@ -263,6 +280,17 @@ export default function HRAlerts() {
             }}
           >
             Incoming Leave Alerts ({incomingLeaves.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('SUPPORT')}
+            style={{
+              padding: '8px 14px', borderRadius: 9, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: 13,
+              background: activeTab === 'SUPPORT' ? '#ffffff' : 'transparent',
+              color: activeTab === 'SUPPORT' ? '#312e81' : '#ffffff',
+            }}
+          >
+            Support Chat Tickets ({supportTickets.filter((t) => t.status === 'ESCALATED').length})
           </button>
         </div>
       </div>
@@ -720,7 +748,7 @@ export default function HRAlerts() {
             )}
           </div>
         </div>
-      ) : (
+      ) : activeTab === 'INCOMING' ? (
         <div style={{ background: '#ffffff', borderRadius: 18, padding: 22, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>Incoming Leave &amp; Emergency Requests</h3>
           {incomingLeaves.length === 0 ? (
@@ -739,6 +767,88 @@ export default function HRAlerts() {
                 </span>
               </div>
             ))
+          )}
+        </div>
+      ) : (
+        <div style={{ background: '#ffffff', borderRadius: 18, padding: 22, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>Employee Support Chatbot Tickets</h3>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>{supportTickets.length} Total</span>
+          </div>
+          {supportTickets.length === 0 ? (
+            <div style={{ padding: 28, textAlign: 'center', color: '#64748b', fontSize: 13 }}>
+              No support chatbot sessions recorded yet.
+            </div>
+          ) : (
+            supportTickets.map((t) => {
+              const isExpanded = expandedTicketId === t.id
+              return (
+                <div
+                  key={t.id}
+                  style={{
+                    padding: '13px 15px',
+                    borderRadius: 12,
+                    border: '1px solid #e2e8f0',
+                    borderLeft: `4px solid ${t.status === 'ESCALATED' ? '#dc2626' : t.status === 'RESOLVED' ? '#16a34a' : '#4f46e5'}`,
+                    background: '#ffffff',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: t.status === 'ESCALATED' ? '#fef2f2' : t.status === 'RESOLVED' ? '#dcfce7' : '#eef2ff', color: t.status === 'ESCALATED' ? '#b91c1c' : t.status === 'RESOLVED' ? '#15803d' : '#4338ca' }}>
+                        {t.status}
+                      </span>
+                      {t.ticketCode && (
+                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0f172a' }}>#{t.ticketCode}</span>
+                      )}
+                      <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>
+                        {t.name} ({t.employee?.employeeCode || t.email})
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedTicketId(isExpanded ? null : t.id)}
+                        style={{ padding: '4px 10px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        {isExpanded ? 'Hide Transcript' : `View Chat (${t.messages?.length || 0})`}
+                      </button>
+                      {t.status !== 'RESOLVED' && (
+                        <button
+                          type="button"
+                          onClick={() => handleResolveSupportTicket(t.id)}
+                          style={{ padding: '4px 10px', borderRadius: 8, border: '1px solid #bbf7d0', background: '#f0fdf4', color: '#15803d', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Mark Resolved
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#475569', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    <span>Phone: <strong>{t.phone}</strong></span>
+                    <span>Email: <strong>{t.email}</strong></span>
+                    {t.assignedHrName && (
+                      <span>Routed to: <strong>{t.assignedHrName}</strong> ({t.assignedHrEmail})</span>
+                    )}
+                  </div>
+                  {isExpanded && (
+                    <div style={{ marginTop: 6, padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 280, overflowY: 'auto' }}>
+                      {(t.messages || []).map((m) => (
+                        <div key={m.id} style={{ fontSize: 12, color: '#1e293b', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                          <strong style={{ color: m.sender === 'EMPLOYEE' ? '#ea580c' : '#4338ca' }}>
+                            {m.sender === 'EMPLOYEE' ? t.name : 'Chatbot'}:
+                          </strong>{' '}
+                          {renderLinkifiedText(m.text)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })
           )}
         </div>
       )}

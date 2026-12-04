@@ -19,6 +19,7 @@ import mobileQrRoutes from './mobileQr.routes'
 import trainingRoutes from './training.routes'
 import calendarRoutes from './calendar.routes'
 import alertRoutes from './alert.routes'
+import supportChatRoutes from './supportChat.routes'
 
 const router = Router()
 
@@ -49,5 +50,6 @@ router.use('/salary-advances', salaryAdvanceRoutes)
 router.use('/attendance/mobile-qr', mobileQrRoutes)
 router.use('/calendar', calendarRoutes)
 router.use('/alerts', alertRoutes)
+router.use('/support-chat', supportChatRoutes)
 
 export default router

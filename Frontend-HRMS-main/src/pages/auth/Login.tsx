@@ -7,6 +7,7 @@ import api from '../../api/axios'
 import { useAuthStore } from '../../store/auth.store'
 import { getSubdomain } from '../../utils/subdomain'
 import { VRPI_LOGO_DATA_URI } from '../../utils/offerLetterTemplate'
+import EmployeeSupportChatbot from '../../components/chat/EmployeeSupportChatbot'
 import './sunset.css'
 
 type LoginResponse = {
@@ -496,6 +497,7 @@ export default function Login() {
           </div>
         </div>
       </div>
+      <EmployeeSupportChatbot />
     </div>
   )
 }
