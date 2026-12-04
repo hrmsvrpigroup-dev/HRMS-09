@@ -28,6 +28,8 @@ router.post('/idle', attendanceController.logIdle)
 router.delete('/:id/reset', attendanceController.resetShift)
 router.post('/:id/continue', attendanceController.continueShift)
 router.post('/manual-clock-in', authorize('SUPER_ADMIN', 'ADMIN', 'HR'), attendanceController.manualClockIn)
+router.post('/:id/meeting-absence', authorize('SUPER_ADMIN', 'ADMIN', 'HR'), attendanceController.markMeetingAbsence)
+router.delete('/meeting-absence/:absenceId', authorize('SUPER_ADMIN', 'ADMIN', 'HR'), attendanceController.deleteMeetingAbsence)
 router.post('/sync-google-sheets', authorize('SUPER_ADMIN', 'ADMIN', 'HR'), attendanceController.syncAllGoogleSheets)
 
 export default router

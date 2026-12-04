@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Download, RefreshCw, Smartphone, Laptop, MapPin } from 'lucide-react'
-import { attendanceApi, AttendanceItem } from '../../api/attendance.api'
+import { Download, RefreshCw, Smartphone, Laptop, MapPin, CalendarX2, Trash2, X, AlertTriangle } from 'lucide-react'
+import { attendanceApi, AttendanceItem, MeetingAbsenceScope } from '../../api/attendance.api'
 import { employeeApi, Employee } from '../../api/employee.api'
 import { calendarApi, CalendarDayInfo } from '../../api/calendar.api'
 import { LoadingSpinner } from '../../components/shared/LoadingSpinner'
@@ -239,6 +239,89 @@ export default function Attendance() {
   // Face preview modal state
   const [previewLog, setPreviewLog] = useState<AttendanceItem | null>(null)
 
+  // Meeting / Session absence modal state
+  const [absenceModalLog, setAbsenceModalLog] = useState<AttendanceItem | null>(null)
+  const [absenceScope, setAbsenceScope] = useState<MeetingAbsenceScope>('SESSION_ONLY')
+  const [meetingTitle, setMeetingTitle] = useState('')
+  const [absenceComment, setAbsenceComment] = useState('')
+  const [submittingAbsence, setSubmittingAbsence] = useState(false)
+  const [absenceError, setAbsenceError] = useState('')
+
+  const handleOpenAbsenceModal = (log: AttendanceItem) => {
+    setAbsenceModalLog(log)
+    setAbsenceScope('SESSION_ONLY')
+    setMeetingTitle('')
+    setAbsenceComment('')
+    setAbsenceError('')
+  }
+
+  const handleSaveMeetingAbsence = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!absenceModalLog) return
+    if (!meetingTitle.trim() || !absenceComment.trim()) {
+      setAbsenceError('Please enter both the Meeting / Section Name and HR Comment.')
+      return
+    }
+    setSubmittingAbsence(true)
+    setAbsenceError('')
+    try {
+      const res = await attendanceApi.markMeetingAbsence(absenceModalLog.id, {
+        meetingTitle: meetingTitle.trim(),
+        scope: absenceScope,
+        comment: absenceComment.trim(),
+      })
+      const data = res.data?.data
+      if (data) {
+        const patchLog = (item: AttendanceItem): AttendanceItem =>
+          item.id === absenceModalLog.id
+            ? {
+                ...item,
+                status: data.attendanceStatus || item.status,
+                sessionAbsences: data.sessionAbsences,
+                missedMeetingCount: data.missedMeetingCount,
+              }
+            : item
+        setLogs((prev) => prev.map(patchLog))
+        setAbsenceModalLog((prev) => (prev ? patchLog(prev) : null))
+        setMeetingTitle('')
+        setAbsenceComment('')
+        setSyncNotice(`✅ ${res.data.message || 'Meeting absence recorded'}`)
+      }
+    } catch (err: any) {
+      setAbsenceError(err?.response?.data?.message || 'Failed to record meeting absence')
+    } finally {
+      setSubmittingAbsence(false)
+    }
+  }
+
+  const handleRemoveMeetingAbsence = async (absenceId: string) => {
+    if (!absenceModalLog) return
+    setSubmittingAbsence(true)
+    setAbsenceError('')
+    try {
+      const res = await attendanceApi.deleteMeetingAbsence(absenceId)
+      const data = res.data?.data
+      if (data) {
+        const patchLog = (item: AttendanceItem): AttendanceItem =>
+          item.id === data.attendanceId
+            ? {
+                ...item,
+                status: data.attendanceStatus || item.status,
+                sessionAbsences: data.sessionAbsences,
+                missedMeetingCount: data.missedMeetingCount,
+              }
+            : item
+        setLogs((prev) => prev.map(patchLog))
+        setAbsenceModalLog((prev) => (prev ? patchLog(prev) : null))
+        setSyncNotice('✅ Meeting absence entry removed')
+      }
+    } catch (err: any) {
+      setAbsenceError(err?.response?.data?.message || 'Failed to remove entry')
+    } finally {
+      setSubmittingAbsence(false)
+    }
+  }
+
   // Google Sheets manual sync state
   const [syncingSheets, setSyncingSheets] = useState(false)
   const [syncNotice, setSyncNotice] = useState('')
@@ -299,8 +382,11 @@ export default function Attendance() {
     }
   }
 
+  // Reset warning confirmation modal state
+  const [resetConfirmLog, setResetConfirmLog] = useState<AttendanceItem | null>(null)
+
   const handleReset = async (id: string) => {
-    if (!window.confirm('Are you sure you want to reset this attendance record? This will delete the entry and allow the employee to clock in again.')) return
+    setResetConfirmLog(null)
     setRowLoading(id, true)
     setSyncNotice('')
     try {
@@ -703,27 +789,52 @@ export default function Attendance() {
                       )}
                     </td>
                     <td>
-                      <span style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        padding: '4px 12px',
-                        borderRadius: '9999px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                        ...(
-                          log.status === 'PRESENT'
-                            ? { background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)' }
-                            : log.status === 'LATE'
-                            ? { background: 'rgba(251, 191, 36, 0.12)', color: '#f59e0b', border: '1px solid rgba(251, 191, 36, 0.3)' }
-                            : log.status === 'ON_LEAVE'
-                            ? { background: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6', border: '1px solid rgba(139, 92, 246, 0.3)' }
-                            : { background: 'rgba(239, 68, 68, 0.12)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)' }
-                        )
-                      }}>
-                        {log.status || 'ABSENT'}
-                      </span>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          padding: '4px 12px',
+                          borderRadius: '9999px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                          ...(
+                            log.status === 'PRESENT'
+                              ? { background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)' }
+                              : log.status === 'LATE'
+                              ? { background: 'rgba(251, 191, 36, 0.12)', color: '#f59e0b', border: '1px solid rgba(251, 191, 36, 0.3)' }
+                              : log.status === 'HALF_DAY'
+                              ? { background: 'rgba(249, 115, 22, 0.12)', color: '#ea580c', border: '1px solid rgba(249, 115, 22, 0.35)' }
+                              : log.status === 'ON_LEAVE'
+                              ? { background: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6', border: '1px solid rgba(139, 92, 246, 0.3)' }
+                              : { background: 'rgba(239, 68, 68, 0.12)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)' }
+                          )
+                        }}>
+                          {log.status || 'ABSENT'}
+                        </span>
+                        {(log.missedMeetingCount || 0) > 0 && (
+                          <span
+                            onClick={() => handleOpenAbsenceModal(log)}
+                            title="View / manage missed meetings"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              background: '#fef2f2',
+                              color: '#b91c1c',
+                              border: '1px solid #fecaca',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {log.missedMeetingCount} {log.missedMeetingCount === 1 ? 'Meeting' : 'Meetings'} Missed
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="no-print">
                       {log.clockOut ? (
@@ -749,22 +860,46 @@ export default function Attendance() {
                     </td>
                     <td className="no-print">
                       {!String(log.id).startsWith('absent-') ? (
-                        <button 
-                          onClick={() => handleReset(log.id)}
-                          disabled={actionLoading.has(log.id)}
-                          className="btn-secondary" 
-                          style={{
-                            padding: '4px 8px', fontSize: '0.75rem',
-                            color: actionLoading.has(log.id) ? '#94a3b8' : '#ef4444',
-                            borderColor: actionLoading.has(log.id) ? '#94a3b8' : '#ef4444',
-                            background: 'transparent',
-                            cursor: actionLoading.has(log.id) ? 'not-allowed' : 'pointer',
-                            opacity: actionLoading.has(log.id) ? 0.6 : 1,
-                          }}
-                          title="Reset Shift"
-                        >
-                          {actionLoading.has(log.id) ? '...' : 'Reset'}
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAbsenceModal(log)}
+                            className="btn-secondary"
+                            style={{
+                              padding: '4px 8px',
+                              fontSize: '0.75rem',
+                              color: '#b45309',
+                              borderColor: '#fcd34d',
+                              background: '#fffbeb',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              whiteSpace: 'nowrap',
+                            }}
+                            title="Mark Meeting / Half-Day / Full-Day Absence"
+                          >
+                            <CalendarX2 size={12} />
+                            Mark Absent{(log.missedMeetingCount || 0) > 0 ? ` (${log.missedMeetingCount})` : ''}
+                          </button>
+                          <button 
+                            type="button"
+                            onClick={() => setResetConfirmLog(log)}
+                            disabled={actionLoading.has(log.id)}
+                            className="btn-secondary" 
+                            style={{
+                              padding: '4px 8px', fontSize: '0.75rem',
+                              color: actionLoading.has(log.id) ? '#94a3b8' : '#ef4444',
+                              borderColor: actionLoading.has(log.id) ? '#94a3b8' : '#ef4444',
+                              background: 'transparent',
+                              cursor: actionLoading.has(log.id) ? 'not-allowed' : 'pointer',
+                              opacity: actionLoading.has(log.id) ? 0.6 : 1,
+                            }}
+                            title="Reset Shift"
+                          >
+                            {actionLoading.has(log.id) ? '...' : 'Reset'}
+                          </button>
+                        </div>
                       ) : (
                         <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>—</span>
                       )}
@@ -782,6 +917,278 @@ export default function Attendance() {
             </tbody>
           </table>
         </div>
+
+      {/* Reset Shift Warning Modal */}
+      {resetConfirmLog && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Attendance Reset"
+          onClick={(e) => { if (e.target === e.currentTarget) setResetConfirmLog(null) }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.6)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1250,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div style={{
+            background: '#ffffff',
+            borderRadius: 18,
+            width: '100%',
+            maxWidth: 440,
+            overflow: 'hidden',
+            boxShadow: '0 24px 64px rgba(15, 23, 42, 0.3)',
+            border: '1px solid #fecaca',
+          }}>
+            <div style={{ height: 5, background: '#dc2626' }} />
+            <div style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  background: '#fef2f2',
+                  color: '#dc2626',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}>
+                  <AlertTriangle size={20} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>
+                    Warning: Reset Attendance Record?
+                  </h3>
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                    {resetConfirmLog.employee?.firstName} {resetConfirmLog.employee?.lastName} ({resetConfirmLog.employee?.employeeCode}) · {new Date(resetConfirmLog.date).toLocaleDateString('en-GB')}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{
+                padding: '11px 13px',
+                borderRadius: 10,
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                fontSize: 12.8,
+                color: '#7f1d1d',
+                lineHeight: 1.5,
+              }}>
+                This will permanently delete this shift&apos;s clock-in / clock-out entry (and any meeting absence remarks for this shift) and allow the employee to clock in again. This action cannot be undone.
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                <button
+                  type="button"
+                  onClick={() => setResetConfirmLog(null)}
+                  style={{
+                    padding: '8px 15px',
+                    borderRadius: 9,
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#334155',
+                    fontSize: 12.8,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleReset(resetConfirmLog.id)}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: 9,
+                    border: 'none',
+                    background: '#dc2626',
+                    color: '#ffffff',
+                    fontSize: 12.8,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Yes, Reset Shift
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mark Meeting / Session Absence Modal */}
+      {absenceModalLog && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mark Meeting or Day Absence"
+          onClick={(e) => { if (e.target === e.currentTarget) setAbsenceModalLog(null) }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1200,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div style={{
+            background: '#ffffff',
+            borderRadius: 18,
+            width: '100%',
+            maxWidth: 560,
+            maxHeight: '88vh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            boxShadow: '0 24px 64px rgba(15, 23, 42, 0.28)',
+            border: '1px solid #e2e8f0',
+          }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>
+                  Mark Meeting / Shift Absence
+                </h3>
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  {absenceModalLog.employee?.firstName} {absenceModalLog.employee?.lastName} ({absenceModalLog.employee?.employeeCode}) · {new Date(absenceModalLog.date).toLocaleDateString('en-GB')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAbsenceModalLog(null)}
+                style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#475569', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                aria-label="Close modal"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {(absenceModalLog.sessionAbsences?.length || 0) > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
+                    Recorded Missed Meetings Today ({absenceModalLog.sessionAbsences!.length})
+                  </div>
+                  {absenceModalLog.sessionAbsences!.map((sa) => (
+                    <div key={sa.id} style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid #fecaca', background: '#fef2f2', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                      <div style={{ fontSize: 12 }}>
+                        <div style={{ fontWeight: 800, color: '#991b1b' }}>
+                          {sa.meetingTitle}{' '}
+                          <span style={{ fontSize: 10.5, padding: '1px 6px', borderRadius: 999, background: '#ffffff', border: '1px solid #fca5a5', marginLeft: 4 }}>
+                            {sa.scope === 'FULL_DAY' ? 'Full Day Absent' : sa.scope === 'HALF_DAY' ? 'Half Day Absent' : 'Section Only'}
+                          </span>
+                        </div>
+                        <div style={{ color: '#475569', marginTop: 3 }}>{sa.comment}</div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={submittingAbsence}
+                        onClick={() => handleRemoveMeetingAbsence(sa.id)}
+                        title="Remove this entry"
+                        style={{ border: 'none', background: '#ffffff', color: '#dc2626', borderRadius: 7, padding: 5, cursor: 'pointer', flexShrink: 0 }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveMeetingAbsence} style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+                {absenceError && (
+                  <div style={{ padding: '8px 11px', borderRadius: 9, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 12, fontWeight: 600 }}>
+                    {absenceError}
+                  </div>
+                )}
+
+                <div>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                    Absence Option *
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7 }}>
+                    {[
+                      { value: 'SESSION_ONLY', label: 'Section / Meeting Only', desc: 'Keeps day Present, counts missed meeting' },
+                      { value: 'HALF_DAY', label: 'Half Day Absent', desc: 'Marks day as Half Day' },
+                      { value: 'FULL_DAY', label: 'Full Day Absent', desc: 'Marks whole day Absent' },
+                    ].map((opt) => {
+                      const active = absenceScope === opt.value
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setAbsenceScope(opt.value as MeetingAbsenceScope)}
+                          style={{
+                            padding: '8px 9px',
+                            borderRadius: 10,
+                            border: active ? '2px solid #4f46e5' : '1px solid #cbd5e1',
+                            background: active ? '#eef2ff' : '#ffffff',
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <div style={{ fontSize: 11.5, fontWeight: 800, color: active ? '#3730a3' : '#0f172a' }}>{opt.label}</div>
+                          <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2, lineHeight: 1.3 }}>{opt.desc}</div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>
+                  Meeting / Section Name *
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 11:00 AM Daily Standup / Client Review"
+                    value={meetingTitle}
+                    onChange={(e) => setMeetingTitle(e.target.value)}
+                    style={{ width: '100%', marginTop: 4, padding: '8px 11px', borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 13, color: '#0f172a' }}
+                  />
+                </label>
+
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>
+                  HR Comment / Reason (shown on Employee Calendar) *
+                  <textarea
+                    required
+                    rows={3}
+                    placeholder="Explain why HR marked this absence..."
+                    value={absenceComment}
+                    onChange={(e) => setAbsenceComment(e.target.value)}
+                    style={{ width: '100%', marginTop: 4, padding: '8px 11px', borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 13, color: '#0f172a', resize: 'vertical' }}
+                  />
+                </label>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() => setAbsenceModalLog(null)}
+                    style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingAbsence}
+                    style={{ padding: '8px 16px', borderRadius: 9, border: 'none', background: '#4f46e5', color: '#ffffff', fontSize: 12.5, fontWeight: 700, cursor: submittingAbsence ? 'not-allowed' : 'pointer' }}
+                  >
+                    {submittingAbsence ? 'Saving...' : 'Save Absence Entry'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       <style>{`
         @media print {

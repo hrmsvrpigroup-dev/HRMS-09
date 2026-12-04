@@ -2,9 +2,36 @@ import { Response } from 'express'
 import { prisma } from '../config/database'
 import { AuthRequest } from '../middleware/auth.middleware'
 import { sendError, sendSuccess } from '../utils/response.utils'
-import { AttendanceStatus, UserRole, Prisma } from '@prisma/client'
+import { AttendanceStatus, MeetingAbsenceScope, UserRole, Prisma } from '@prisma/client'
 import { syncAttendanceToGoogleSheet, syncAllAttendanceToGoogleSheet } from '../services/googleSheets.service'
 import { buildLoginMetadata, ClientDeviceInfo } from '../utils/deviceMeta.utils'
+
+async function recalculateAttendanceFromAbsences(attendanceId: string) {
+  const attendance = await prisma.attendance.findUnique({
+    where: { id: attendanceId },
+    select: { id: true, clockIn: true, status: true },
+  })
+  if (!attendance) return null
+
+  const absences = await prisma.attendanceSessionAbsence.findMany({
+    where: { attendanceId },
+    orderBy: { createdAt: 'asc' },
+  })
+
+  let nextStatus = attendance.status
+  if (absences.some((a) => a.scope === MeetingAbsenceScope.FULL_DAY)) {
+    nextStatus = AttendanceStatus.ABSENT
+  } else if (absences.some((a) => a.scope === MeetingAbsenceScope.HALF_DAY)) {
+    nextStatus = AttendanceStatus.HALF_DAY
+  } else if (attendance.clockIn && (attendance.status === AttendanceStatus.ABSENT || attendance.status === AttendanceStatus.HALF_DAY)) {
+    nextStatus = AttendanceStatus.PRESENT
+  }
+
+  return prisma.attendance.update({
+    where: { id: attendanceId },
+    data: { status: nextStatus },
+  })
+}
 
 export const attendanceController = {
   async getPhoto(req: any, res: Response) {
@@ -129,6 +156,25 @@ export const attendanceController = {
         ${limitSql}
         ${offsetSql}
       `
+
+      if (items.length > 0) {
+        const attendanceIds = items.map((item) => item.id)
+        const absences = await prisma.attendanceSessionAbsence.findMany({
+          where: { attendanceId: { in: attendanceIds } },
+          orderBy: { createdAt: 'asc' },
+        })
+        const byAttendance = new Map<string, typeof absences>()
+        for (const abs of absences) {
+          const arr = byAttendance.get(abs.attendanceId) || []
+          arr.push(abs)
+          byAttendance.set(abs.attendanceId, arr)
+        }
+        for (const item of items) {
+          const list = byAttendance.get(item.id) || []
+          item.sessionAbsences = list
+          item.missedMeetingCount = list.length
+        }
+      }
 
       return sendSuccess(res, items)
     } catch (error: any) {
@@ -582,6 +628,114 @@ export const attendanceController = {
       return sendSuccess(res, result, `Synced ${result.synced} out of ${result.total} attendance records to Google Sheets`)
     } catch (error: any) {
       return sendError(res, error.message || 'Failed to sync all records to Google Sheets', 500)
+    }
+  },
+
+  async markMeetingAbsence(req: AuthRequest, res: Response) {
+    const tenantId = req.tenantId ?? req.user?.tenantId
+    if (!tenantId) {
+      return sendError(res, 'Tenant context not found', 400)
+    }
+
+    const { id } = req.params
+    const { meetingTitle, scope, comment } = req.body || {}
+
+    if (!meetingTitle || !String(meetingTitle).trim()) {
+      return sendError(res, 'Meeting or section name is required', 400)
+    }
+    if (!comment || !String(comment).trim()) {
+      return sendError(res, 'HR comment / reason is required', 400)
+    }
+
+    const validScope: MeetingAbsenceScope =
+      scope === 'FULL_DAY'
+        ? MeetingAbsenceScope.FULL_DAY
+        : scope === 'HALF_DAY'
+          ? MeetingAbsenceScope.HALF_DAY
+          : MeetingAbsenceScope.SESSION_ONLY
+
+    try {
+      const attendance = await prisma.attendance.findFirst({
+        where: { id, tenantId },
+        select: { id: true, employeeId: true, date: true },
+      })
+
+      if (!attendance) {
+        return sendError(res, 'Attendance record not found', 404)
+      }
+
+      const absence = await prisma.attendanceSessionAbsence.create({
+        data: {
+          tenantId,
+          attendanceId: attendance.id,
+          employeeId: attendance.employeeId,
+          date: attendance.date,
+          meetingTitle: String(meetingTitle).trim(),
+          scope: validScope,
+          comment: String(comment).trim(),
+          markedById: req.user?.id || null,
+          markedByName: req.user?.email || 'HR',
+        },
+      })
+
+      const updatedAttendance = await recalculateAttendanceFromAbsences(attendance.id)
+      const allAbsences = await prisma.attendanceSessionAbsence.findMany({
+        where: { attendanceId: attendance.id },
+        orderBy: { createdAt: 'asc' },
+      })
+
+      return sendSuccess(
+        res,
+        {
+          absence,
+          attendanceStatus: updatedAttendance?.status,
+          sessionAbsences: allAbsences,
+          missedMeetingCount: allAbsences.length,
+        },
+        'Meeting absence recorded'
+      )
+    } catch (error: any) {
+      return sendError(res, error.message || 'Failed to mark meeting absence', 500)
+    }
+  },
+
+  async deleteMeetingAbsence(req: AuthRequest, res: Response) {
+    const tenantId = req.tenantId ?? req.user?.tenantId
+    if (!tenantId) {
+      return sendError(res, 'Tenant context not found', 400)
+    }
+
+    const { absenceId } = req.params
+    try {
+      const existing = await prisma.attendanceSessionAbsence.findFirst({
+        where: { id: absenceId, tenantId },
+      })
+      if (!existing) {
+        return sendError(res, 'Meeting absence entry not found', 404)
+      }
+
+      await prisma.attendanceSessionAbsence.delete({
+        where: { id: existing.id },
+      })
+
+      const updatedAttendance = await recalculateAttendanceFromAbsences(existing.attendanceId)
+      const remaining = await prisma.attendanceSessionAbsence.findMany({
+        where: { attendanceId: existing.attendanceId },
+        orderBy: { createdAt: 'asc' },
+      })
+
+      return sendSuccess(
+        res,
+        {
+          attendanceId: existing.attendanceId,
+          attendanceStatus: updatedAttendance?.status,
+          sessionAbsences: remaining,
+          missedMeetingCount: remaining.length,
+        },
+        'Meeting absence entry removed'
+      )
+    } catch (error: any) {
+      return sendError(res, error.message || 'Failed to remove meeting absence', 500)
     }
   },
 }

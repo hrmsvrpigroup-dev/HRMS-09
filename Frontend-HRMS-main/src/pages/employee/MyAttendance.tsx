@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from 'react'
-import { Calendar as CalIcon, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Moon, Info } from 'lucide-react'
-import { attendanceApi, AttendanceItem } from '../../api/attendance.api'
+import { Calendar as CalIcon, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Moon, Info, X } from 'lucide-react'
+import { attendanceApi, AttendanceItem, AttendanceSessionAbsenceItem } from '../../api/attendance.api'
 import { employeeApi } from '../../api/employee.api'
 import { LoadingSpinner } from '../../components/shared/LoadingSpinner'
 
 interface DayStatus {
   dayNum: number
-  status: 'PRESENT' | 'LATE' | 'ABSENT' | 'LEAVE' | 'WEEKEND' | 'NONE'
+  dateStr?: string
+  status: 'PRESENT' | 'LATE' | 'ABSENT' | 'HALF_DAY' | 'LEAVE' | 'WEEKEND' | 'NONE'
   checkIn?: string
   checkOut?: string
+  sessionAbsences?: AttendanceSessionAbsenceItem[]
+  missedMeetingCount?: number
 }
 
 export default function MyAttendance() {
@@ -19,6 +22,7 @@ export default function MyAttendance() {
   const [joiningDate, setJoiningDate] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [selectedDay, setSelectedDay] = useState<DayStatus | null>(null)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -99,14 +103,18 @@ export default function MyAttendance() {
       if (match.status === 'PRESENT') status = 'PRESENT'
       else if (match.status === 'LATE') status = 'LATE'
       else if (match.status === 'ABSENT') status = 'ABSENT'
-      else if (match.status === 'ON_LEAVE' || match.status === 'HALF_DAY') status = 'LEAVE'
+      else if (match.status === 'HALF_DAY') status = 'HALF_DAY'
+      else if (match.status === 'ON_LEAVE') status = 'LEAVE'
       else if (match.status === 'HOLIDAY') status = 'WEEKEND'
 
       calendarCells.push({
         dayNum: d,
+        dateStr: cellDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
         status,
         checkIn: formatTime(match.clockIn),
-        checkOut: formatTime(match.clockOut)
+        checkOut: formatTime(match.clockOut),
+        sessionAbsences: match.sessionAbsences || [],
+        missedMeetingCount: match.missedMeetingCount ?? (match.sessionAbsences?.length || 0),
       })
     } else {
       const dayOfWeekIndex = (firstDay + d - 1) % 7
@@ -217,7 +225,12 @@ export default function MyAttendance() {
             }
 
             return (
-              <div key={`day-${cell.dayNum}`} className={`calendar-cell day ${cell.status.toLowerCase()}`}>
+              <div
+                key={`day-${cell.dayNum}`}
+                onClick={() => setSelectedDay(cell)}
+                style={{ cursor: 'pointer' }}
+                className={`calendar-cell day ${cell.status === 'HALF_DAY' ? 'late' : cell.status.toLowerCase()}`}
+              >
                 <span className="day-number">{cell.dayNum}</span>
                 
                 {cell.status === 'PRESENT' && (
@@ -235,10 +248,18 @@ export default function MyAttendance() {
                   </div>
                 )}
 
+                {cell.status === 'HALF_DAY' && (
+                  <div className="day-info">
+                    <span className="day-status-indicator orange"></span>
+                    <span className="cell-times">{cell.checkIn ? `${cell.checkIn} - ${cell.checkOut || '...'}` : 'HALF DAY'}</span>
+                    <span className="late-badge">HALF DAY</span>
+                  </div>
+                )}
+
                 {cell.status === 'ABSENT' && (
                   <div className="day-info">
                     <span className="day-status-indicator red"></span>
-                    <span className="cell-times">NO SHOW</span>
+                    <span className="cell-times">{(cell.missedMeetingCount || 0) > 0 ? 'ABSENT (HR)' : 'NO SHOW'}</span>
                   </div>
                 )}
 
@@ -254,6 +275,22 @@ export default function MyAttendance() {
                     <span className="weekend-label">WEEKEND</span>
                   </div>
                 )}
+
+                {(cell.missedMeetingCount || 0) > 0 && (
+                  <span style={{
+                    marginTop: 4,
+                    display: 'inline-block',
+                    padding: '2px 6px',
+                    borderRadius: 6,
+                    background: '#fee2e2',
+                    color: '#b91c1c',
+                    fontSize: '0.68rem',
+                    fontWeight: 800,
+                    alignSelf: 'flex-start',
+                  }}>
+                    {cell.missedMeetingCount} {cell.missedMeetingCount === 1 ? 'Mtg' : 'Mtgs'} Absent
+                  </span>
+                )}
               </div>
             )
           })}
@@ -262,8 +299,90 @@ export default function MyAttendance() {
 
       <div className="calendar-info-alert">
         <Info size={16} />
-        <span>Click on any day in the calendar to view additional clock logs or request regularization for punches.</span>
+        <span>Click on any day in the calendar to view clock logs, missed meetings, or HR absence remarks.</span>
       </div>
+
+      {selectedDay && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Attendance Day Details"
+          onClick={(e) => { if (e.target === e.currentTarget) setSelectedDay(null) }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1200,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div style={{
+            background: '#ffffff',
+            borderRadius: 18,
+            width: '100%',
+            maxWidth: 500,
+            maxHeight: '85vh',
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            boxShadow: '0 24px 64px rgba(15, 23, 42, 0.28)',
+            border: '1px solid #e2e8f0',
+          }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>
+                  {selectedDay.dateStr || `${selectedDay.dayNum} ${monthNames[currentMonth]} ${currentYear}`}
+                </h3>
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  Status: <strong>{selectedDay.status.replace('_', ' ')}</strong>
+                  {selectedDay.checkIn ? ` · In: ${selectedDay.checkIn}` : ''}
+                  {selectedDay.checkOut ? ` · Out: ${selectedDay.checkOut}` : ''}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDay(null)}
+                style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#475569', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                aria-label="Close day details"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(selectedDay.sessionAbsences?.length || 0) === 0 ? (
+                <div style={{ padding: 14, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 13, color: '#475569' }}>
+                  No HR meeting/session absence remarks logged for this day.
+                </div>
+              ) : (
+                <>
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: '#991b1b' }}>
+                    Missed Meetings &amp; HR Remarks ({selectedDay.sessionAbsences!.length})
+                  </div>
+                  {selectedDay.sessionAbsences!.map((sa) => (
+                    <div key={sa.id} style={{ padding: '11px 13px', borderRadius: 12, background: '#fef2f2', border: '1px solid #fecaca', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 13, fontWeight: 800, color: '#991b1b' }}>{sa.meetingTitle}</span>
+                        <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: '#ffffff', border: '1px solid #fca5a5', color: '#b91c1c' }}>
+                          {sa.scope === 'FULL_DAY' ? 'Full Day Absent' : sa.scope === 'HALF_DAY' ? 'Half Day Absent' : 'Section Only Absent'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: '#1e293b', lineHeight: 1.5 }}>{sa.comment}</div>
+                      {sa.markedByName && (
+                        <div style={{ fontSize: 11, color: '#64748b' }}>Marked by: {sa.markedByName}</div>
+                      )}
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <style>{`
         .attendance-calendar-page {

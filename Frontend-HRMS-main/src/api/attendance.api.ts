@@ -1,5 +1,19 @@
 import api from './axios'
 
+export type MeetingAbsenceScope = 'SESSION_ONLY' | 'HALF_DAY' | 'FULL_DAY'
+
+export type AttendanceSessionAbsenceItem = {
+  id: string
+  attendanceId: string
+  employeeId: string
+  date: string
+  meetingTitle: string
+  scope: MeetingAbsenceScope
+  comment: string
+  markedByName?: string | null
+  createdAt: string
+}
+
 export type AttendanceItem = {
   id: string
   employeeId: string
@@ -22,6 +36,8 @@ export type AttendanceItem = {
   employeeCode?: string
   shift?: string
   loginMethod?: string | null
+  sessionAbsences?: AttendanceSessionAbsenceItem[]
+  missedMeetingCount?: number
 }
 
 export type DeviceInfoPayload = {
@@ -47,6 +63,28 @@ export const attendanceApi = {
   logIdle: () => api.post<{ success: boolean; data: { idleMinutes: number } }>('/attendance/idle'),
   reset: (id: string) => api.delete<{ success: boolean }>(`/attendance/${id}/reset`),
   continueShift: (id: string) => api.post<{ success: boolean }>(`/attendance/${id}/continue`),
+  markMeetingAbsence: (id: string, payload: { meetingTitle: string; scope: MeetingAbsenceScope; comment: string }) =>
+    api.post<{
+      success: boolean
+      data: {
+        absence: AttendanceSessionAbsenceItem
+        attendanceStatus?: AttendanceItem['status']
+        sessionAbsences: AttendanceSessionAbsenceItem[]
+        missedMeetingCount: number
+      }
+      message: string
+    }>(`/attendance/${id}/meeting-absence`, payload),
+  deleteMeetingAbsence: (absenceId: string) =>
+    api.delete<{
+      success: boolean
+      data: {
+        attendanceId: string
+        attendanceStatus?: AttendanceItem['status']
+        sessionAbsences: AttendanceSessionAbsenceItem[]
+        missedMeetingCount: number
+      }
+      message: string
+    }>(`/attendance/meeting-absence/${absenceId}`),
   // Mobile QR attendance
   createMobileQrSession: () => api.post<{ success: boolean; data: { sessionId: string; qrCode: string; expiresAt: string; mobileUrl: string } }>('/attendance/mobile-qr/create'),
   getMobileQrStatus: (sessionId: string) => api.get<{ success: boolean; data: { status: string; accessToken?: string; refreshToken?: string } }>(`/attendance/mobile-qr/status/${sessionId}`),

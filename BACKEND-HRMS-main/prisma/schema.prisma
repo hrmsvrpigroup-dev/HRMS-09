@@ -56,6 +56,7 @@ model Tenant {
   tenantDocuments   TenantDocument[]
   employeeRequests  EmployeeRequest[]
   supportChatSessions SupportChatSession[]
+  attendanceSessionAbsences AttendanceSessionAbsence[]
 }
 
 enum TenantStatus {
@@ -200,6 +201,7 @@ model Employee {
   trainingParticipations TrainingParticipant[]
   portalAlertRecipients PortalAlertRecipient[]
   supportChatSessions SupportChatSession[]
+  attendanceSessionAbsences AttendanceSessionAbsence[]
 
   @@unique([tenantId, employeeCode])
   @@index([tenantId, departmentId])
@@ -284,6 +286,7 @@ model Attendance {
 
   tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employee   Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  sessionAbsences AttendanceSessionAbsence[]
 
   @@unique([tenantId, employeeId, date])
   @@index([tenantId, date])
@@ -1183,4 +1186,31 @@ model SupportChatMessage {
   session     SupportChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
+}
+
+enum MeetingAbsenceScope {
+  SESSION_ONLY
+  HALF_DAY
+  FULL_DAY
+}
+
+model AttendanceSessionAbsence {
+  id           String              @id @default(cuid())
+  tenantId     String
+  attendanceId String
+  employeeId   String
+  date         DateTime            @db.Date
+  meetingTitle String
+  scope        MeetingAbsenceScope @default(SESSION_ONLY)
+  comment      String              @db.Text
+  markedById   String?
+  markedByName String?
+  createdAt    DateTime            @default(now())
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attendance   Attendance          @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  employee     Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, employeeId, date])
+  @@index([attendanceId])
 }
