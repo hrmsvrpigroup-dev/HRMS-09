@@ -439,11 +439,6 @@ export default function EmployeeLayout() {
                   </div>
                 ) : (
                   <>
-                    <div className="hr-contact-info">
-                      <strong>HR Direct Lines:</strong>
-                      <p>Email: hr.support@company.com &bull; Phone: +1 (555) 019-9000</p>
-                    </div>
-
                     <div className="form-group">
                       <label>Request Category</label>
                       <select value={ticketCategory} onChange={(e) => setTicketCategory(e.target.value)}>
