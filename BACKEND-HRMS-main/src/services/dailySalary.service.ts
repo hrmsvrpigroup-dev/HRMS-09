@@ -6,12 +6,15 @@ const getIstTodayString = () => {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 }
 
-const getWeekendKey = (date: Date) => {
-  // Group Friday (5) + Saturday (6) of the same week under Friday's YYYY-MM-DD key
+const getWeekendSaturdayKey = (date: Date) => {
+  // Map Friday (5) -> +1 day (Saturday), Monday (1) -> -2 days (Saturday)
+  // so Friday and Monday sharing the same Sat-Sun weekend never double-cut Sat & Sun.
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
   const dow = d.getUTCDay()
-  if (dow === 6) {
-    d.setUTCDate(d.getUTCDate() - 1)
+  if (dow === 5) {
+    d.setUTCDate(d.getUTCDate() + 1)
+  } else if (dow === 1) {
+    d.setUTCDate(d.getUTCDate() - 2)
   }
   return d.toISOString().slice(0, 10)
 }
@@ -23,7 +26,7 @@ export const dailySalaryService = {
     const endStr = `${year}-${String(month).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`
     const todayIst = upToDateStr || getIstTodayString()
 
-    const [employees, attendances, workSchedule, holidays] = await withDbRetry(() =>
+    const [employees, attendances, workSchedule, holidays, sessionAbsences] = await withDbRetry(() =>
       Promise.all([
         prisma.employee.findMany({
           where: { tenantId, status: { notIn: ['INACTIVE', 'TERMINATED'] } },
@@ -73,6 +76,22 @@ export const dailySalaryService = {
           },
           select: { date: true, type: true },
         }),
+        prisma.attendanceSessionAbsence.findMany({
+          where: {
+            tenantId,
+            date: {
+              gte: new Date(`${startStr}T00:00:00.000Z`),
+              lte: new Date(`${endStr}T00:00:00.000Z`),
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            employeeId: true,
+            date: true,
+            meetingTitle: true,
+            comment: true,
+          },
+        }),
       ])
     )
 
@@ -102,6 +121,14 @@ export const dailySalaryService = {
     for (const a of attendances) {
       const key = `${a.employeeId}_${a.date.toISOString().slice(0, 10)}`
       attMap.set(key, a.status)
+    }
+
+    const absenceCommentMap = new Map<string, string>()
+    for (const sa of sessionAbsences) {
+      const key = `${sa.employeeId}_${sa.date.toISOString().slice(0, 10)}`
+      const entryText = `${sa.meetingTitle}: ${sa.comment}`
+      const existing = absenceCommentMap.get(key)
+      absenceCommentMap.set(key, existing ? `${existing} | ${entryText}` : entryText)
     }
 
     const rowsToCreate: Array<{
@@ -171,23 +198,30 @@ export const dailySalaryService = {
           remark = 'Not attended HRMS'
         }
 
-        // Friday (5) or Saturday (6) absence penalty: 4 days salary cut for that weekend
+        // Friday (5) absent -> cut Fri + Sat + Sun (0 earned on Fri + 2 days penalty = 3 days cut)
+        // Monday (1) absent -> cut Sat + Sun + Mon (0 earned on Mon + 2 days penalty = 3 days cut)
         if (
           dateStr >= joiningStr &&
-          (dow === 5 || dow === 6) &&
+          (dow === 5 || dow === 1) &&
           isWorkingDay &&
           (finalStatus === 'ABSENT' || finalStatus === 'ON_LEAVE')
         ) {
-          const wkKey = getWeekendKey(dateObj)
+          const wkKey = getWeekendSaturdayKey(dateObj)
           if (!penalizedWeekends.has(wkKey)) {
             penalizedWeekends.add(wkKey)
-            // 0 earned on this day (1 day) + 3 extra days penalty = 4 days salary cut
-            penaltyAmount = round2(dailyRate * 3)
-            remark = `${dow === 5 ? 'Friday' : 'Saturday'} absent — 4 days salary cut`
+            penaltyAmount = round2(dailyRate * 2)
+            remark =
+              dow === 5
+                ? 'Friday absent — Fri, Sat & Sun salary cut (3 days)'
+                : 'Monday absent — Sat, Sun & Mon salary cut (3 days)'
           }
         }
 
         const netDayAmount = round2(earnedAmount - penaltyAmount)
+        const hrReason = absenceCommentMap.get(`${emp.id}_${dateStr}`)
+        if (hrReason) {
+          remark = `${remark ? `${remark} — ` : ''}${hrReason}`
+        }
 
         rowsToCreate.push({
           tenantId,

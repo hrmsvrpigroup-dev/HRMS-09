@@ -3374,6 +3374,7 @@ export default function Salary() {
   const [dailySalaryModalOpen, setDailySalaryModalOpen] = useState(false)
   const [loadingDailySalary, setLoadingDailySalary] = useState(false)
   const [recalculatingDaily, setRecalculatingDaily] = useState(false)
+  const [selectedDailyReason, setSelectedDailyReason] = useState<{ employeeName: string; day: number; amount: number; status: string; remark: string } | null>(null)
   const [dailySalaryData, setDailySalaryData] = useState<{
     month: number
     year: number
@@ -3430,8 +3431,9 @@ export default function Salary() {
       'Month Salary',
       ...dayCols,
       'Total Earned',
-      'Fri/Sat Penalty',
+      'Weekend Penalty',
       'Net Payable',
+      'Comments / Reasons',
     ]
 
     const csvEscape = (val: unknown) => {
@@ -3445,10 +3447,21 @@ export default function Salary() {
     const csvLines = [
       headers.map(csvEscape).join(','),
       ...dailySalaryData.rows.map((r) => {
+        const comments: string[] = []
         const perDay = dayCols.map((dStr) => {
           const dNum = Number(dStr)
           const cell = r.days[dNum]
           if (!cell) return ''
+          if (
+            cell.remark &&
+            (cell.status === 'HALF_DAY' ||
+              cell.status === 'ABSENT' ||
+              cell.status === 'ON_LEAVE' ||
+              cell.penaltyAmount > 0 ||
+              cell.remark.includes('—'))
+          ) {
+            comments.push(`Day ${dNum}: ${cell.remark}`)
+          }
           return cell.netDayAmount
         })
         return [
@@ -3459,6 +3472,7 @@ export default function Salary() {
           r.totalEarned,
           r.totalPenalty,
           r.netPayable,
+          comments.join(' | '),
         ].map(csvEscape).join(',')
       }),
     ]
@@ -3829,6 +3843,57 @@ export default function Salary() {
               >Reject Request</button>
             </div>
           </div>
+
+          {selectedDailyReason && (
+            <div
+              onClick={() => setSelectedDailyReason(null)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(15, 23, 42, 0.45)',
+                zIndex: 1300,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 16,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: '#ffffff',
+                  borderRadius: 14,
+                  width: '100%',
+                  maxWidth: 420,
+                  padding: '16px 18px',
+                  boxShadow: '0 20px 50px rgba(15,23,42,0.3)',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ fontSize: 14, color: '#0f172a' }}>
+                    {selectedDailyReason.employeeName} — Day {selectedDailyReason.day}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDailyReason(null)}
+                    style={{ border: 'none', background: '#f1f5f9', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div style={{ fontSize: 12, color: '#475569' }}>
+                  Status: <strong>{selectedDailyReason.status}</strong> · Amount: <strong>₹{selectedDailyReason.amount.toLocaleString('en-IN')}</strong>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: 9, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, color: '#1e293b', lineHeight: 1.5 }}>
+                  {selectedDailyReason.remark}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -3870,6 +3935,57 @@ export default function Salary() {
               >Record Payment</button>
             </div>
           </div>
+
+          {selectedDailyReason && (
+            <div
+              onClick={() => setSelectedDailyReason(null)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(15, 23, 42, 0.45)',
+                zIndex: 1300,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 16,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: '#ffffff',
+                  borderRadius: 14,
+                  width: '100%',
+                  maxWidth: 420,
+                  padding: '16px 18px',
+                  boxShadow: '0 20px 50px rgba(15,23,42,0.3)',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ fontSize: 14, color: '#0f172a' }}>
+                    {selectedDailyReason.employeeName} — Day {selectedDailyReason.day}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDailyReason(null)}
+                    style={{ border: 'none', background: '#f1f5f9', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div style={{ fontSize: 12, color: '#475569' }}>
+                  Status: <strong>{selectedDailyReason.status}</strong> · Amount: <strong>₹{selectedDailyReason.amount.toLocaleString('en-IN')}</strong>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: 9, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, color: '#1e293b', lineHeight: 1.5 }}>
+                  {selectedDailyReason.remark}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -3962,6 +4078,57 @@ export default function Salary() {
               </button>
             </div>
           </div>
+
+          {selectedDailyReason && (
+            <div
+              onClick={() => setSelectedDailyReason(null)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(15, 23, 42, 0.45)',
+                zIndex: 1300,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 16,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: '#ffffff',
+                  borderRadius: 14,
+                  width: '100%',
+                  maxWidth: 420,
+                  padding: '16px 18px',
+                  boxShadow: '0 20px 50px rgba(15,23,42,0.3)',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ fontSize: 14, color: '#0f172a' }}>
+                    {selectedDailyReason.employeeName} — Day {selectedDailyReason.day}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDailyReason(null)}
+                    style={{ border: 'none', background: '#f1f5f9', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div style={{ fontSize: 12, color: '#475569' }}>
+                  Status: <strong>{selectedDailyReason.status}</strong> · Amount: <strong>₹{selectedDailyReason.amount.toLocaleString('en-IN')}</strong>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: 9, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, color: '#1e293b', lineHeight: 1.5 }}>
+                  {selectedDailyReason.remark}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -4545,16 +4712,16 @@ export default function Salary() {
             boxShadow: '0 24px 64px rgba(15, 23, 42, 0.3)',
             border: '1px solid #e2e8f0',
           }}>
-            <div style={{ padding: '16px 22px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-              <div>
+            <div style={{ padding: '16px 22px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
+              <div style={{ flex: '1 1 auto', minWidth: 0 }}>
                 <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0f172a' }}>
                   Daily Salary Calculation — {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][selectedMonth - 1]}-{selectedYear}
                 </h3>
                 <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>
-                  HRMS Attendance Only · Daily Rate = Month Salary ÷ Days · Half Day = 50% Cut · Casual/Emergency Leave = Unpaid · Fri/Sat Absent = 4-Day Cut · Auto-runs 7:00 PM IST
+                  HRMS Attendance Only · Daily Rate = Month Salary ÷ Days · Half Day = 50% Cut · Casual/Emergency Leave = Unpaid · Fri Absent = Fri+Sat+Sun Cut · Mon Absent = Sat+Sun+Mon Cut · Auto-runs 7:00 PM IST
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, marginLeft: 'auto' }}>
                 <button
                   type="button"
                   onClick={handleRecalculateDailySalary}
@@ -4629,7 +4796,7 @@ export default function Salary() {
                           <span>Employees: <strong>{dailySalaryData.rows.length}</strong></span>
                           <span>Total Month Salary: <strong>₹{Math.round(sumMonth).toLocaleString('en-IN')}</strong></span>
                           <span>Total Earned: <strong style={{ color: '#0369a1' }}>₹{Math.round(sumEarned).toLocaleString('en-IN')}</strong></span>
-                          <span>Fri/Sat Penalty Cut: <strong style={{ color: '#dc2626' }}>₹{Math.round(effectiveDeduction).toLocaleString('en-IN')}</strong></span>
+                          <span>Weekend Penalty Cut: <strong style={{ color: '#dc2626' }}>₹{Math.round(effectiveDeduction).toLocaleString('en-IN')}</strong></span>
                           <span>Total Net Payable: <strong style={{ color: '#047857', fontSize: 13.5 }}>₹{Math.round(sumNet).toLocaleString('en-IN')}</strong></span>
                         </div>
                         <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
@@ -4671,20 +4838,52 @@ export default function Salary() {
                               const isPenalty = cell && cell.penaltyAmount > 0
                               const isHalf = cell && cell.status === 'HALF_DAY'
                               const isZero = cell && cell.netDayAmount === 0
+                              const hasReason = Boolean(cell && (isHalf || isPenalty || isZero) && cell.remark)
                               return (
                                 <td
                                   key={d}
                                   title={cell?.remark || cell?.status || ''}
+                                  onClick={() => {
+                                    if (cell && cell.remark) {
+                                      setSelectedDailyReason({
+                                        employeeName: r.employeeName,
+                                        day: d,
+                                        amount: cell.netDayAmount,
+                                        status: cell.status,
+                                        remark: cell.remark,
+                                      })
+                                    }
+                                  }}
                                   style={{
                                     padding: '6px 5px',
                                     border: '1px solid #e2e8f0',
                                     textAlign: 'right',
+                                    verticalAlign: 'top',
+                                    minWidth: hasReason ? 95 : 48,
+                                    cursor: cell?.remark ? 'pointer' : 'default',
                                     fontWeight: isPenalty || isHalf ? 700 : 500,
                                     background: isPenalty ? '#fef2f2' : isHalf ? '#fffbeb' : isZero ? '#f8fafc' : '#ffffff',
                                     color: isPenalty ? '#dc2626' : isHalf ? '#b45309' : isZero ? '#94a3b8' : '#0f172a',
                                   }}
                                 >
-                                  {cell ? cell.netDayAmount.toLocaleString('en-IN') : '—'}
+                                  <div>{cell ? cell.netDayAmount.toLocaleString('en-IN') : '—'}</div>
+                                  {hasReason && (
+                                    <div style={{
+                                      fontSize: 9.5,
+                                      fontWeight: 600,
+                                      lineHeight: 1.25,
+                                      marginTop: 2,
+                                      textAlign: 'left',
+                                      color: isPenalty ? '#991b1b' : isHalf ? '#92400e' : '#64748b',
+                                      display: '-webkit-box',
+                                      WebkitLineClamp: 2,
+                                      WebkitBoxOrient: 'vertical',
+                                      overflow: 'hidden',
+                                      maxWidth: 110,
+                                    }}>
+                                      {cell.remark}
+                                    </div>
+                                  )}
                                 </td>
                               )
                             })}
@@ -4700,6 +4899,57 @@ export default function Salary() {
               )}
             </div>
           </div>
+
+          {selectedDailyReason && (
+            <div
+              onClick={() => setSelectedDailyReason(null)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(15, 23, 42, 0.45)',
+                zIndex: 1300,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 16,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: '#ffffff',
+                  borderRadius: 14,
+                  width: '100%',
+                  maxWidth: 420,
+                  padding: '16px 18px',
+                  boxShadow: '0 20px 50px rgba(15,23,42,0.3)',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ fontSize: 14, color: '#0f172a' }}>
+                    {selectedDailyReason.employeeName} — Day {selectedDailyReason.day}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDailyReason(null)}
+                    style={{ border: 'none', background: '#f1f5f9', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div style={{ fontSize: 12, color: '#475569' }}>
+                  Status: <strong>{selectedDailyReason.status}</strong> · Amount: <strong>₹{selectedDailyReason.amount.toLocaleString('en-IN')}</strong>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: 9, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, color: '#1e293b', lineHeight: 1.5 }}>
+                  {selectedDailyReason.remark}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
