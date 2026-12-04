@@ -57,6 +57,7 @@ model Tenant {
   employeeRequests  EmployeeRequest[]
   supportChatSessions SupportChatSession[]
   attendanceSessionAbsences AttendanceSessionAbsence[]
+  dailySalaryEntries DailySalaryEntry[]
 }
 
 enum TenantStatus {
@@ -202,6 +203,7 @@ model Employee {
   portalAlertRecipients PortalAlertRecipient[]
   supportChatSessions SupportChatSession[]
   attendanceSessionAbsences AttendanceSessionAbsence[]
+  dailySalaryEntries DailySalaryEntry[]
 
   @@unique([tenantId, employeeCode])
   @@index([tenantId, departmentId])
@@ -1213,4 +1215,28 @@ model AttendanceSessionAbsence {
 
   @@index([tenantId, employeeId, date])
   @@index([attendanceId])
+}
+
+model DailySalaryEntry {
+  id               String   @id @default(cuid())
+  tenantId         String
+  employeeId       String
+  date             DateTime @db.Date
+  month            Int
+  year             Int
+  monthlySalary    Float    @default(0)
+  daysInMonth      Int
+  dailyRate        Float    @default(0)
+  attendanceStatus String
+  earnedAmount     Float    @default(0)
+  penaltyAmount    Float    @default(0)
+  netDayAmount     Float    @default(0)
+  remark           String?
+  calculatedAt     DateTime @default(now())
+
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee         Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, employeeId, date])
+  @@index([tenantId, year, month])
 }

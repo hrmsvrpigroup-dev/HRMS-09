@@ -54,5 +54,7 @@ router.post('/salary/upload', authorize('HR', 'ADMIN'), upload.single('payslip')
 router.post('/salary/generate-slip', authorize('HR', 'ADMIN'), payrollController.generateSinglePayslip)
 router.get('/salary/attendance-analysis', authorize('HR', 'ADMIN'), payrollController.getAttendanceAnalysis)
 router.get('/salary/export-bank-sheet', authorize('HR', 'ADMIN'), payrollController.exportMonthlyBankSheet)
+router.get('/salary/daily-salary', authorize('HR', 'ADMIN'), payrollController.getDailySalary)
+router.post('/salary/daily-salary/calculate', authorize('HR', 'ADMIN'), payrollController.calculateDailySalary)
 
 export default router

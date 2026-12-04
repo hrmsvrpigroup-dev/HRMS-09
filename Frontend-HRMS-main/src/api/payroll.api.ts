@@ -81,4 +81,29 @@ export const payrollApi = {
 
   recordRepayment: (id: string, amount: number) =>
     api.patch(`/salary-advances/${id}/repayment`, { amount }),
+
+  getDailySalary: (month: number, year: number) =>
+    api.get<{
+      success: boolean
+      data: {
+        month: number
+        year: number
+        daysInMonth: number
+        lastCalculatedAt: string | null
+        rows: Array<{
+          employeeId: string
+          employeeCode: string
+          employeeName: string
+          monthlySalary: number
+          dailyRate: number
+          days: Record<number, { status: string; netDayAmount: number; earnedAmount: number; penaltyAmount: number; remark: string | null }>
+          totalEarned: number
+          totalPenalty: number
+          netPayable: number
+        }>
+      }
+    }>('/payroll/salary/daily-salary', { params: { month, year } }),
+
+  calculateDailySalary: (month: number, year: number) =>
+    api.post('/payroll/salary/daily-salary/calculate', { month, year }),
 }

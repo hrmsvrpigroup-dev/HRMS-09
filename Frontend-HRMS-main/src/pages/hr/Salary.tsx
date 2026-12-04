@@ -3370,6 +3370,112 @@ export default function Salary() {
   const [showUpload, setShowUpload] = useState(false)
   const [exportingExcel, setExportingExcel] = useState(false)
 
+  // Daily Salary state
+  const [dailySalaryModalOpen, setDailySalaryModalOpen] = useState(false)
+  const [loadingDailySalary, setLoadingDailySalary] = useState(false)
+  const [recalculatingDaily, setRecalculatingDaily] = useState(false)
+  const [dailySalaryData, setDailySalaryData] = useState<{
+    month: number
+    year: number
+    daysInMonth: number
+    lastCalculatedAt: string | null
+    rows: Array<{
+      employeeId: string
+      employeeCode: string
+      employeeName: string
+      monthlySalary: number
+      dailyRate: number
+      days: Record<number, { status: string; netDayAmount: number; earnedAmount: number; penaltyAmount: number; remark: string | null }>
+      totalEarned: number
+      totalPenalty: number
+      netPayable: number
+    }>
+  } | null>(null)
+
+  const handleOpenDailySalary = async () => {
+    setDailySalaryModalOpen(true)
+    setLoadingDailySalary(true)
+    try {
+      const res = await payrollApi.getDailySalary(selectedMonth, selectedYear)
+      setDailySalaryData(res.data?.data || null)
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Failed to load daily salary sheet', 'error')
+    } finally {
+      setLoadingDailySalary(false)
+    }
+  }
+
+  const handleRecalculateDailySalary = async () => {
+    setRecalculatingDaily(true)
+    try {
+      const res = await payrollApi.calculateDailySalary(selectedMonth, selectedYear)
+      setDailySalaryData(res.data?.data || null)
+      showToast('Daily salary recalculated from HRMS attendance')
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Failed to recalculate daily salary', 'error')
+    } finally {
+      setRecalculatingDaily(false)
+    }
+  }
+
+  const handleDownloadDailySalaryExcel = () => {
+    if (!dailySalaryData) return
+    const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    const monthLabel = `${shortMonths[(dailySalaryData.month - 1)] || dailySalaryData.month}-${dailySalaryData.year}`
+    const dayCols = Array.from({ length: dailySalaryData.daysInMonth }, (_, i) => String(i + 1))
+
+    const headers = [
+      'Employee Name',
+      monthLabel,
+      'Month Salary',
+      ...dayCols,
+      'Total Earned',
+      'Fri/Sat Penalty',
+      'Net Payable',
+    ]
+
+    const csvEscape = (val: unknown) => {
+      const s = val === null || val === undefined ? '' : String(val)
+      if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+        return `"${s.replace(/"/g, '""')}"`
+      }
+      return s
+    }
+
+    const csvLines = [
+      headers.map(csvEscape).join(','),
+      ...dailySalaryData.rows.map((r) => {
+        const perDay = dayCols.map((dStr) => {
+          const dNum = Number(dStr)
+          const cell = r.days[dNum]
+          if (!cell) return ''
+          return cell.netDayAmount
+        })
+        return [
+          r.employeeName,
+          r.employeeCode,
+          r.monthlySalary,
+          ...perDay,
+          r.totalEarned,
+          r.totalPenalty,
+          r.netPayable,
+        ].map(csvEscape).join(',')
+      }),
+    ]
+
+    const csvContent = '\uFEFF' + csvLines.join('\r\n')
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `Daily_Salary_${monthLabel}.csv`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    showToast(`Downloaded Daily Salary Excel for ${monthLabel} (${dailySalaryData.rows.length} employees)`)
+  }
+
   // Advance state
   const [advances, setAdvances] = useState<SalaryAdvance[]>([])
   const [advanceStats, setAdvanceStats] = useState<AdvanceStats | null>(null)
@@ -3915,6 +4021,26 @@ export default function Salary() {
             >
               <Download size={14} /> {exportingExcel ? 'Exporting...' : 'Salary Excel'}
             </button>
+            <button
+              onClick={handleOpenDailySalary}
+              style={{
+                height: '32px',
+                padding: '0 12px',
+                borderRadius: '7px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #ea580c, #f97316)',
+                color: '#fff',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                cursor: 'pointer',
+              }}
+              title="View & export date-wise Daily Salary calculated from HRMS attendance"
+            >
+              <Calendar size={14} /> Daily Salary
+            </button>
           </div>
           <button
             className="sal-btn-generate"
@@ -4385,6 +4511,195 @@ export default function Salary() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Daily Salary Modal */}
+      {dailySalaryModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Daily Salary Sheet"
+          onClick={(e) => { if (e.target === e.currentTarget) setDailySalaryModalOpen(false) }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.6)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1200,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div style={{
+            background: '#ffffff',
+            borderRadius: 18,
+            width: '100%',
+            maxWidth: '94vw',
+            maxHeight: '90vh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            boxShadow: '0 24px 64px rgba(15, 23, 42, 0.3)',
+            border: '1px solid #e2e8f0',
+          }}>
+            <div style={{ padding: '16px 22px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0f172a' }}>
+                  Daily Salary Calculation — {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][selectedMonth - 1]}-{selectedYear}
+                </h3>
+                <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>
+                  HRMS Attendance Only · Daily Rate = Month Salary ÷ Days · Half Day = 50% Cut · Casual/Emergency Leave = Unpaid · Fri/Sat Absent = 4-Day Cut · Auto-runs 7:00 PM IST
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={handleRecalculateDailySalary}
+                  disabled={recalculatingDaily || loadingDailySalary}
+                  style={{
+                    padding: '8px 13px',
+                    borderRadius: 9,
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#334155',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: recalculatingDaily ? 'not-allowed' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <RefreshCw size={13} /> {recalculatingDaily ? 'Calculating...' : 'Recalculate Now'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadDailySalaryExcel}
+                  disabled={!dailySalaryData || loadingDailySalary}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: 9,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #059669, #10b981)',
+                    color: '#ffffff',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: !dailySalaryData ? 'not-allowed' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <Download size={14} /> Download Daily Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDailySalaryModalOpen(false)}
+                  style={{ width: 32, height: 32, borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#475569', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                  aria-label="Close Daily Salary Modal"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            <div style={{ padding: 16, overflow: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {loadingDailySalary ? (
+                <div style={{ padding: 40, textAlign: 'center', color: '#64748b', fontSize: 13.5 }}>
+                  Calculating daily salary from HRMS attendance...
+                </div>
+              ) : !dailySalaryData || dailySalaryData.rows.length === 0 ? (
+                <div style={{ padding: 40, textAlign: 'center', color: '#64748b', fontSize: 13.5 }}>
+                  No active employees found for this month.
+                </div>
+              ) : (
+                <>
+                  {/* Summary Strip (always visible without scrolling) */}
+                  {(() => {
+                    const sumMonth = dailySalaryData.rows.reduce((s, r) => s + r.monthlySalary, 0)
+                    const sumEarned = dailySalaryData.rows.reduce((s, r) => s + r.totalEarned, 0)
+                    const sumNet = dailySalaryData.rows.reduce((s, r) => s + r.netPayable, 0)
+                    const effectiveDeduction = Math.max(0, sumEarned - sumNet)
+                    return (
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 12.5 }}>
+                          <span>Employees: <strong>{dailySalaryData.rows.length}</strong></span>
+                          <span>Total Month Salary: <strong>₹{Math.round(sumMonth).toLocaleString('en-IN')}</strong></span>
+                          <span>Total Earned: <strong style={{ color: '#0369a1' }}>₹{Math.round(sumEarned).toLocaleString('en-IN')}</strong></span>
+                          <span>Fri/Sat Penalty Cut: <strong style={{ color: '#dc2626' }}>₹{Math.round(effectiveDeduction).toLocaleString('en-IN')}</strong></span>
+                          <span>Total Net Payable: <strong style={{ color: '#047857', fontSize: 13.5 }}>₹{Math.round(sumNet).toLocaleString('en-IN')}</strong></span>
+                        </div>
+                        <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                          ↔ Scroll table horizontally to view all dates 1–{dailySalaryData.daysInMonth}
+                        </span>
+                      </div>
+                    )
+                  })()}
+
+                  <div style={{ overflow: 'auto', flex: 1, border: '1px solid #e2e8f0', borderRadius: 10 }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+                      <thead>
+                        <tr style={{ background: '#f1f5f9', position: 'sticky', top: 0, zIndex: 2 }}>
+                          <th style={{ padding: '8px 10px', textAlign: 'left', border: '1px solid #e2e8f0', minWidth: 165, position: 'sticky', left: 0, background: '#f1f5f9', zIndex: 4 }}>Employee Name</th>
+                          <th style={{ padding: '8px 10px', textAlign: 'left', border: '1px solid #e2e8f0', minWidth: 92 }}>
+                            {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dailySalaryData.month - 1]}-{dailySalaryData.year}
+                          </th>
+                          <th style={{ padding: '8px 10px', textAlign: 'right', border: '1px solid #e2e8f0', minWidth: 92 }}>Month Salary</th>
+                          {Array.from({ length: dailySalaryData.daysInMonth }, (_, i) => i + 1).map((d) => (
+                            <th key={d} style={{ padding: '8px 5px', textAlign: 'right', border: '1px solid #e2e8f0', minWidth: 48 }}>{d}</th>
+                          ))}
+                          <th style={{ padding: '8px 10px', textAlign: 'right', border: '1px solid #e2e8f0', minWidth: 105, position: 'sticky', right: 0, background: '#ecfdf5', color: '#065f46', zIndex: 4, boxShadow: '-2px 0 6px rgba(15,23,42,0.06)' }}>
+                            Total Salary
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dailySalaryData.rows.map((r) => (
+                          <tr key={r.employeeId}>
+                            <td style={{ padding: '7px 10px', border: '1px solid #e2e8f0', fontWeight: 700, color: '#0f172a', position: 'sticky', left: 0, background: '#ffffff', zIndex: 1 }}>
+                              {r.employeeName}
+                            </td>
+                            <td style={{ padding: '7px 10px', border: '1px solid #e2e8f0', color: '#475569' }}>{r.employeeCode}</td>
+                            <td style={{ padding: '7px 10px', border: '1px solid #e2e8f0', textAlign: 'right', fontWeight: 700 }}>
+                              ₹{r.monthlySalary.toLocaleString('en-IN')}
+                            </td>
+                            {Array.from({ length: dailySalaryData.daysInMonth }, (_, i) => i + 1).map((d) => {
+                              const cell = r.days[d]
+                              const isPenalty = cell && cell.penaltyAmount > 0
+                              const isHalf = cell && cell.status === 'HALF_DAY'
+                              const isZero = cell && cell.netDayAmount === 0
+                              return (
+                                <td
+                                  key={d}
+                                  title={cell?.remark || cell?.status || ''}
+                                  style={{
+                                    padding: '6px 5px',
+                                    border: '1px solid #e2e8f0',
+                                    textAlign: 'right',
+                                    fontWeight: isPenalty || isHalf ? 700 : 500,
+                                    background: isPenalty ? '#fef2f2' : isHalf ? '#fffbeb' : isZero ? '#f8fafc' : '#ffffff',
+                                    color: isPenalty ? '#dc2626' : isHalf ? '#b45309' : isZero ? '#94a3b8' : '#0f172a',
+                                  }}
+                                >
+                                  {cell ? cell.netDayAmount.toLocaleString('en-IN') : '—'}
+                                </td>
+                              )
+                            })}
+                            <td style={{ padding: '7px 10px', border: '1px solid #e2e8f0', textAlign: 'right', fontWeight: 800, color: '#047857', background: '#ecfdf5', position: 'sticky', right: 0, zIndex: 1, boxShadow: '-2px 0 6px rgba(15,23,42,0.06)' }}>
+                              ₹{r.netPayable.toLocaleString('en-IN')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

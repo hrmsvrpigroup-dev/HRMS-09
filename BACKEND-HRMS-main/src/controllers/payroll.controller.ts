@@ -4,6 +4,7 @@ import path from 'path'
 import { prisma } from '../config/database'
 import { AuthRequest } from '../middleware/auth.middleware'
 import { payrollService } from '../services/payroll.service'
+import { dailySalaryService } from '../services/dailySalary.service'
 import { PayslipService } from '../services/payslip.service'
 import { sendError, sendSuccess } from '../utils/response.utils'
 const pdfParse = require('pdf-parse')
@@ -483,6 +484,37 @@ export const payrollController = {
       return sendSuccess(res, rows)
     } catch (err: any) {
       return sendError(res, err.message || 'Failed to export salary sheet', 500)
+    }
+  },
+
+  async getDailySalary(req: AuthRequest, res: Response) {
+    try {
+      const tenantId = req.tenantId ?? req.user?.tenantId
+      if (!tenantId) return sendError(res, 'Tenant context not found', 400)
+
+      const month = Number(req.query.month) || (new Date().getMonth() + 1)
+      const year = Number(req.query.year) || new Date().getFullYear()
+
+      const matrix = await dailySalaryService.getMonthMatrix(tenantId, month, year)
+      return sendSuccess(res, matrix)
+    } catch (err: any) {
+      return sendError(res, err.message || 'Failed to load daily salary sheet', 500)
+    }
+  },
+
+  async calculateDailySalary(req: AuthRequest, res: Response) {
+    try {
+      const tenantId = req.tenantId ?? req.user?.tenantId
+      if (!tenantId) return sendError(res, 'Tenant context not found', 400)
+
+      const month = Number(req.body?.month || req.query.month) || (new Date().getMonth() + 1)
+      const year = Number(req.body?.year || req.query.year) || new Date().getFullYear()
+
+      await dailySalaryService.calculateForMonth(tenantId, month, year)
+      const matrix = await dailySalaryService.getMonthMatrix(tenantId, month, year)
+      return sendSuccess(res, matrix, 'Daily salary recalculated from HRMS attendance')
+    } catch (err: any) {
+      return sendError(res, err.message || 'Failed to calculate daily salary', 500)
     }
   },
 }

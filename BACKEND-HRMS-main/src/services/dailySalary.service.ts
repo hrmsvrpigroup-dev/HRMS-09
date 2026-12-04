@@ -1,0 +1,317 @@
+import { prisma, withDbRetry } from '../config/database'
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+const getIstTodayString = () => {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+}
+
+const getWeekendKey = (date: Date) => {
+  // Group Friday (5) + Saturday (6) of the same week under Friday's YYYY-MM-DD key
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+  const dow = d.getUTCDay()
+  if (dow === 6) {
+    d.setUTCDate(d.getUTCDate() - 1)
+  }
+  return d.toISOString().slice(0, 10)
+}
+
+export const dailySalaryService = {
+  async calculateForMonth(tenantId: string, month: number, year: number, upToDateStr?: string) {
+    const daysInMonth = new Date(year, month, 0).getDate()
+    const startStr = `${year}-${String(month).padStart(2, '0')}-01`
+    const endStr = `${year}-${String(month).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`
+    const todayIst = upToDateStr || getIstTodayString()
+
+    const [employees, attendances, workSchedule, holidays] = await withDbRetry(() =>
+      Promise.all([
+        prisma.employee.findMany({
+          where: { tenantId, status: { notIn: ['INACTIVE', 'TERMINATED'] } },
+          orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            employeeCode: true,
+            salaryGross: true,
+            joiningDate: true,
+          },
+        }),
+        prisma.attendance.findMany({
+          where: {
+            tenantId,
+            date: {
+              gte: new Date(`${startStr}T00:00:00.000Z`),
+              lte: new Date(`${endStr}T00:00:00.000Z`),
+            },
+          },
+          select: {
+            employeeId: true,
+            date: true,
+            status: true,
+          },
+        }),
+        prisma.workSchedule.findUnique({
+          where: { tenantId },
+          select: {
+            sunday: true,
+            monday: true,
+            tuesday: true,
+            wednesday: true,
+            thursday: true,
+            friday: true,
+            saturday: true,
+          },
+        }),
+        prisma.calendarHoliday.findMany({
+          where: {
+            tenantId,
+            date: {
+              gte: new Date(`${startStr}T00:00:00.000Z`),
+              lte: new Date(`${endStr}T00:00:00.000Z`),
+            },
+          },
+          select: { date: true, type: true },
+        }),
+      ])
+    )
+
+    const workingDaysSet = new Set<number>()
+    if (workSchedule) {
+      if (workSchedule.sunday) workingDaysSet.add(0)
+      if (workSchedule.monday) workingDaysSet.add(1)
+      if (workSchedule.tuesday) workingDaysSet.add(2)
+      if (workSchedule.wednesday) workingDaysSet.add(3)
+      if (workSchedule.thursday) workingDaysSet.add(4)
+      if (workSchedule.friday) workingDaysSet.add(5)
+      if (workSchedule.saturday) workingDaysSet.add(6)
+    } else {
+      ;[1, 2, 3, 4, 5].forEach((d) => workingDaysSet.add(d))
+    }
+
+    const holidayMap = new Map<string, { isHoliday: boolean; isWorkingDay: boolean }>()
+    for (const h of holidays) {
+      const isWorkingOverride = String(h.type) === 'WORKING_OVERRIDE'
+      holidayMap.set(h.date.toISOString().slice(0, 10), {
+        isHoliday: !isWorkingOverride,
+        isWorkingDay: isWorkingOverride,
+      })
+    }
+
+    const attMap = new Map<string, string>()
+    for (const a of attendances) {
+      const key = `${a.employeeId}_${a.date.toISOString().slice(0, 10)}`
+      attMap.set(key, a.status)
+    }
+
+    const rowsToCreate: Array<{
+      tenantId: string
+      employeeId: string
+      date: Date
+      month: number
+      year: number
+      monthlySalary: number
+      daysInMonth: number
+      dailyRate: number
+      attendanceStatus: string
+      earnedAmount: number
+      penaltyAmount: number
+      netDayAmount: number
+      remark: string
+    }> = []
+
+    for (const emp of employees) {
+      const monthlySalary = round2(emp.salaryGross && emp.salaryGross > 0 ? emp.salaryGross / 12 : 0)
+      const dailyRate = round2(monthlySalary / daysInMonth)
+      const joiningStr = emp.joiningDate ? emp.joiningDate.toISOString().slice(0, 10) : '1970-01-01'
+      const penalizedWeekends = new Set<string>()
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+        const dateObj = new Date(`${dateStr}T00:00:00.000Z`)
+        const dow = dateObj.getUTCDay() // 0=Sun ... 5=Fri, 6=Sat
+
+        if (dateStr > todayIst) {
+          continue
+        }
+
+        const calOverride = holidayMap.get(dateStr)
+        const isWorkingDay = calOverride ? calOverride.isWorkingDay && !calOverride.isHoliday : workingDaysSet.has(dow)
+        const attStatus = attMap.get(`${emp.id}_${dateStr}`)
+
+        let finalStatus = 'ABSENT'
+        let earnedAmount = 0
+        let penaltyAmount = 0
+        let remark = ''
+
+        if (dateStr < joiningStr) {
+          finalStatus = 'NOT_JOINED'
+          earnedAmount = 0
+          remark = 'Before joining date'
+        } else if (attStatus === 'PRESENT' || attStatus === 'LATE') {
+          finalStatus = attStatus
+          earnedAmount = dailyRate
+          remark = 'Attended HRMS'
+        } else if (attStatus === 'HALF_DAY') {
+          finalStatus = 'HALF_DAY'
+          earnedAmount = round2(dailyRate * 0.5)
+          remark = 'Half-day absent (50% salary cut)'
+        } else if (attStatus === 'ON_LEAVE') {
+          // Casual & Emergency leaves are NOT paid for daily salary
+          finalStatus = 'ON_LEAVE'
+          earnedAmount = 0
+          remark = 'Leave excluded (HRMS attendance only)'
+        } else if (!isWorkingDay) {
+          finalStatus = calOverride?.isHoliday ? 'HOLIDAY' : 'WEEKEND'
+          earnedAmount = dailyRate
+          remark = calOverride?.isHoliday ? 'Holiday' : 'Weekend'
+        } else {
+          finalStatus = 'ABSENT'
+          earnedAmount = 0
+          remark = 'Not attended HRMS'
+        }
+
+        // Friday (5) or Saturday (6) absence penalty: 4 days salary cut for that weekend
+        if (
+          dateStr >= joiningStr &&
+          (dow === 5 || dow === 6) &&
+          isWorkingDay &&
+          (finalStatus === 'ABSENT' || finalStatus === 'ON_LEAVE')
+        ) {
+          const wkKey = getWeekendKey(dateObj)
+          if (!penalizedWeekends.has(wkKey)) {
+            penalizedWeekends.add(wkKey)
+            // 0 earned on this day (1 day) + 3 extra days penalty = 4 days salary cut
+            penaltyAmount = round2(dailyRate * 3)
+            remark = `${dow === 5 ? 'Friday' : 'Saturday'} absent — 4 days salary cut`
+          }
+        }
+
+        const netDayAmount = round2(earnedAmount - penaltyAmount)
+
+        rowsToCreate.push({
+          tenantId,
+          employeeId: emp.id,
+          date: dateObj,
+          month,
+          year,
+          monthlySalary,
+          daysInMonth,
+          dailyRate,
+          attendanceStatus: finalStatus,
+          earnedAmount,
+          penaltyAmount,
+          netDayAmount,
+          remark,
+        })
+      }
+    }
+
+    await withDbRetry(async () => {
+      await prisma.dailySalaryEntry.deleteMany({
+        where: { tenantId, month, year },
+      })
+      if (rowsToCreate.length > 0) {
+        await prisma.dailySalaryEntry.createMany({
+          data: rowsToCreate,
+          skipDuplicates: true,
+        })
+      }
+    })
+
+    return { employeesCount: employees.length, entriesUpdated: rowsToCreate.length }
+  },
+
+  async getMonthMatrix(tenantId: string, month: number, year: number) {
+    const daysInMonth = new Date(year, month, 0).getDate()
+
+    let entries = await withDbRetry(() =>
+      prisma.dailySalaryEntry.findMany({
+        where: { tenantId, month, year },
+        orderBy: { date: 'asc' },
+      })
+    )
+
+    const employees = await withDbRetry(() =>
+      prisma.employee.findMany({
+        where: { tenantId, status: { notIn: ['INACTIVE', 'TERMINATED'] } },
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          employeeCode: true,
+          salaryGross: true,
+        },
+      })
+    )
+
+    // Auto-calculate on first view if no entries exist yet for this month
+    if (entries.length === 0 && employees.length > 0) {
+      await this.calculateForMonth(tenantId, month, year)
+      entries = await withDbRetry(() =>
+        prisma.dailySalaryEntry.findMany({
+          where: { tenantId, month, year },
+          orderBy: { date: 'asc' },
+        })
+      )
+    }
+
+    const byEmp = new Map<string, typeof entries>()
+    for (const entry of entries) {
+      const arr = byEmp.get(entry.employeeId) || []
+      arr.push(entry)
+      byEmp.set(entry.employeeId, arr)
+    }
+
+    const rows = employees.map((emp) => {
+      const empEntries = byEmp.get(emp.id) || []
+      const monthlySalary = round2(emp.salaryGross && emp.salaryGross > 0 ? emp.salaryGross / 12 : 0)
+      const dailyRate = round2(monthlySalary / daysInMonth)
+
+      const days: Record<number, { status: string; netDayAmount: number; earnedAmount: number; penaltyAmount: number; remark: string | null }> = {}
+      let totalEarned = 0
+      let totalPenalty = 0
+      let netPayable = 0
+
+      for (const e of empEntries) {
+        const d = e.date.getUTCDate()
+        days[d] = {
+          status: e.attendanceStatus,
+          netDayAmount: e.netDayAmount,
+          earnedAmount: e.earnedAmount,
+          penaltyAmount: e.penaltyAmount,
+          remark: e.remark,
+        }
+        totalEarned += e.earnedAmount
+        totalPenalty += e.penaltyAmount
+        netPayable += e.netDayAmount
+      }
+
+      return {
+        employeeId: emp.id,
+        employeeCode: emp.employeeCode,
+        employeeName: `${emp.firstName} ${emp.lastName}`.trim(),
+        monthlySalary,
+        dailyRate,
+        days,
+        totalEarned: round2(totalEarned),
+        totalPenalty: round2(totalPenalty),
+        netPayable: round2(Math.max(0, netPayable)),
+      }
+    })
+
+    const lastCalculatedAt =
+      entries.length > 0
+        ? entries.reduce((latest, e) => (e.calculatedAt > latest ? e.calculatedAt : latest), entries[0].calculatedAt)
+        : null
+
+    return {
+      month,
+      year,
+      daysInMonth,
+      lastCalculatedAt,
+      rows,
+    }
+  },
+}
