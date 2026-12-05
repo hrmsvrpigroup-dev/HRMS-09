@@ -974,7 +974,9 @@ export const payrollService = {
       }
 
       return {
-        clientCode: emp.employeeCode || '',
+        clientCode: 'VRPITECH87',
+        productCode: 'VPAY',
+        drAcNo: '9010672087',
         paymentType,
         accountNumber: details?.accountNumber || '',
         amount,

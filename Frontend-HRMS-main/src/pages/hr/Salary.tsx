@@ -3595,7 +3595,9 @@ export default function Salary() {
           }
 
           return {
-            clientCode: emp.employeeCode || '',
+            clientCode: 'VRPITECH87',
+            productCode: 'VPAY',
+            drAcNo: '9010672087',
             paymentType,
             accountNumber: details?.accountNumber || '',
             amount,
@@ -3632,9 +3634,10 @@ export default function Salary() {
         headers.map(csvEscape).join(','),
         ...rows.map((r) => {
           const cols = new Array(headers.length).fill('')
-          cols[0] = r.clientCode || ''       // Client_Code
+          cols[0] = 'VRPITECH87'             // Client_Code
+          cols[1] = 'VPAY'                   // Product_Code
           cols[2] = r.paymentType || ''      // Payment_Type
-          cols[6] = r.accountNumber || ''    // Dr_Ac_No
+          cols[6] = '9010672087'             // Dr_Ac_No
           cols[7] = r.amount ?? 0            // Amount (attendance-calculated)
           cols[10] = r.beneficiaryName || '' // Beneficiary_Name
           cols[11] = r.beneficiaryBank || '' // Beneficiary_Bank
