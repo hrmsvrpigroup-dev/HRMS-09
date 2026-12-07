@@ -13,7 +13,7 @@ const parseExpiresIn = (raw: string | undefined, fallback: string): SignOptions[
 
 export const generateAccessToken = (payload: JwtPayload) => {
   const secret = process.env.JWT_SECRET as Secret
-  const expiresIn = parseExpiresIn(process.env.JWT_EXPIRES_IN, '15m')
+  const expiresIn = parseExpiresIn(process.env.JWT_EXPIRES_IN, '12h')
   return jwt.sign(payload, secret, { expiresIn })
 }
 

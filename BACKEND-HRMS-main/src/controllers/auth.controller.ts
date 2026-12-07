@@ -76,10 +76,17 @@ export const authController = {
         return sendError(res, 'Refresh token is required', 422)
       }
 
-      const decoded = verifyRefreshToken(refreshToken)
+      let decoded: ReturnType<typeof verifyRefreshToken>
+      try {
+        decoded = verifyRefreshToken(refreshToken)
+      } catch {
+        return sendError(res, 'Invalid or expired refresh token', 401)
+      }
 
-      // Verify user still exists and is active
-      const user = await prisma.user.findUnique({ where: { id: decoded.userId } })
+      // Verify user still exists and is active (retry transient DB errors instead of returning 401)
+      const user = await withDbRetry(() =>
+        prisma.user.findUnique({ where: { id: decoded.userId } })
+      )
       if (!user || !user.isActive) {
         return sendError(res, 'Unauthorized', 401)
       }
@@ -95,8 +102,11 @@ export const authController = {
       const newRefreshToken = generateRefreshToken(payload)
 
       return sendSuccess(res, { accessToken: newAccessToken, refreshToken: newRefreshToken }, 'Token refreshed')
-    } catch {
-      return sendError(res, 'Invalid or expired refresh token', 401)
+    } catch (err: any) {
+      if (isTransientDbError(err)) {
+        return sendError(res, 'Database temporarily busy. Please retry.', 503)
+      }
+      return sendError(res, 'Failed to refresh token', 500)
     }
   },
 

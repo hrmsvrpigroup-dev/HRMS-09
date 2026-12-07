@@ -115,10 +115,18 @@ api.interceptors.response.use(
       isRefreshing = true
 
       try {
-        const response = await axios.post(
-          `${import.meta.env.VITE_API_URL || LIVE_API_URL}/auth/refresh`,
-          { refreshToken }
-        )
+        const refreshUrl = `${import.meta.env.VITE_API_URL || LIVE_API_URL}/auth/refresh`
+        let response
+        try {
+          response = await axios.post(refreshUrl, { refreshToken }, { timeout: 20000 })
+        } catch (firstErr: any) {
+          const st = firstErr?.response?.status
+          const isTransient = !firstErr?.response || firstErr?.code === 'ERR_NETWORK' || [502, 503, 504].includes(st)
+          if (!isTransient) throw firstErr
+          await new Promise((resolve) => setTimeout(resolve, 2500))
+          response = await axios.post(refreshUrl, { refreshToken }, { timeout: 20000 })
+        }
+
         const { accessToken: newAccessToken, refreshToken: newRefreshToken } = response.data.data
 
         // Update store with new tokens (keep existing user object)
@@ -129,10 +137,15 @@ api.interceptors.response.use(
         processQueue(null, newAccessToken)
         originalRequest.headers.Authorization = `Bearer ${newAccessToken}`
         return api(originalRequest)
-      } catch (refreshError) {
+      } catch (refreshError: any) {
         processQueue(refreshError, null)
-        logout()
-        window.location.href = '/login'
+        // Only force logout when the server explicitly rejects the refresh token (401/403/422).
+        // Never log out employees on transient 502/503/504/429/network hiccups.
+        const refreshStatus = refreshError?.response?.status
+        if (refreshStatus === 401 || refreshStatus === 403 || refreshStatus === 422) {
+          logout()
+          window.location.href = '/login'
+        }
         return Promise.reject(refreshError)
       } finally {
         isRefreshing = false
