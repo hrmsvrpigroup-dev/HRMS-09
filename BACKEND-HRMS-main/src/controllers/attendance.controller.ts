@@ -5,6 +5,7 @@ import { sendError, sendSuccess } from '../utils/response.utils'
 import { AttendanceStatus, MeetingAbsenceScope, UserRole, Prisma } from '@prisma/client'
 import { syncAttendanceToGoogleSheet, syncAllAttendanceToGoogleSheet } from '../services/googleSheets.service'
 import { buildLoginMetadata, ClientDeviceInfo } from '../utils/deviceMeta.utils'
+import { dailySalaryService } from '../services/dailySalary.service'
 
 async function recalculateAttendanceFromAbsences(attendanceId: string) {
   const attendance = await prisma.attendance.findUnique({
@@ -611,6 +612,10 @@ export const attendanceController = {
         console.error(`[GOOGLE_SHEETS_SYNC_ERROR] ${err.message}`)
       })
 
+      dailySalaryService
+        .calculateForMonth(effectiveTenantId, targetDate.getUTCMonth() + 1, targetDate.getUTCFullYear())
+        .catch(() => {})
+
       return sendSuccess(res, attendance, 'Manual clock-in recorded successfully')
     } catch (error: any) {
       return sendError(res, error.message || 'Failed to manually clock in employee', 500)
@@ -679,6 +684,9 @@ export const attendanceController = {
       })
 
       const updatedAttendance = await recalculateAttendanceFromAbsences(attendance.id)
+      dailySalaryService
+        .calculateForMonth(tenantId, attendance.date.getUTCMonth() + 1, attendance.date.getUTCFullYear())
+        .catch(() => {})
       const allAbsences = await prisma.attendanceSessionAbsence.findMany({
         where: { attendanceId: attendance.id },
         orderBy: { createdAt: 'asc' },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { employeeApi, Employee } from '../../api/employee.api'
 import { LoadingSpinner } from '../../components/shared/LoadingSpinner'
 import { Calendar, Search, RefreshCw, CheckCircle2, AlertCircle, Clock, ShieldAlert } from 'lucide-react'
@@ -14,6 +14,55 @@ export default function Shifts() {
   
   // Toast notifications state
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
+
+  // Deduplicated sequential queue so rapid multi-employee changes never flood the backend
+  const pendingShiftsRef = useRef<Map<string, { newShift: string; prevShift: string }>>(new Map())
+  const isFlushingRef = useRef(false)
+
+  const flushShiftQueue = async () => {
+    if (isFlushingRef.current) return
+    isFlushingRef.current = true
+    try {
+      while (pendingShiftsRef.current.size > 0) {
+        const nextEntry = pendingShiftsRef.current.entries().next().value
+        if (!nextEntry) break
+        const [employeeId, { newShift, prevShift }] = nextEntry
+        pendingShiftsRef.current.delete(employeeId)
+
+        try {
+          await employeeApi.updateShift(employeeId, newShift)
+          const empName = employees.find(e => e.id === employeeId)
+          const name = empName ? `${empName.firstName} ${empName.lastName}` : 'Employee'
+          setNotification({
+            message: `Updated ${name}'s shift to: ${newShift || 'None (System Default)'}`,
+            type: 'success',
+          })
+          setTimeout(() => setNotification(null), 3500)
+        } catch (err: any) {
+          // Revert only if no newer queued change replaced it
+          if (!pendingShiftsRef.current.has(employeeId)) {
+            setEmployees(prev =>
+              prev.map(emp => (emp.id === employeeId ? { ...emp, shift: prevShift } : emp))
+            )
+          }
+          setNotification({
+            message: err.response?.data?.message || 'Failed to update employee shift.',
+            type: 'error',
+          })
+          setTimeout(() => setNotification(null), 4000)
+        } finally {
+          setSavingIds(prev => {
+            const next = new Set(prev)
+            if (!pendingShiftsRef.current.has(employeeId)) next.delete(employeeId)
+            return next
+          })
+        }
+      }
+    } finally {
+      isFlushingRef.current = false
+    }
+  }
 
   const fetchEmployees = async () => {
     try {
@@ -50,31 +99,17 @@ export default function Shifts() {
     setFilteredEmployees(result)
   }, [searchTerm, employees])
 
-  const handleShiftChange = async (employeeId: string, newShift: string) => {
-    try {
-      await employeeApi.updateShift(employeeId, newShift)
-      
-      // Update local state
-      setEmployees(prev =>
-        prev.map(emp => (emp.id === employeeId ? { ...emp, shift: newShift } : emp))
-      )
-      
-      const empName = employees.find(e => e.id === employeeId)
-      const name = empName ? `${empName.firstName} ${empName.lastName}` : 'Employee'
-      
-      // Show success toast
-      setNotification({
-        message: `Updated ${name}'s shift to: ${newShift || 'None (System Default)'}`,
-        type: 'success'
-      })
-      setTimeout(() => setNotification(null), 4000)
-    } catch (err: any) {
-      setNotification({
-        message: err.response?.data?.message || 'Failed to update employee shift.',
-        type: 'error'
-      })
-      setTimeout(() => setNotification(null), 4000)
-    }
+  const handleShiftChange = (employeeId: string, newShift: string) => {
+    const existing = employees.find(e => e.id === employeeId)
+    const currentPersisted = pendingShiftsRef.current.get(employeeId)?.prevShift ?? ((existing as any)?.shift || 'General Shift')
+
+    // Optimistic immediate UI update
+    setEmployees(prev =>
+      prev.map(emp => (emp.id === employeeId ? { ...emp, shift: newShift } : emp))
+    )
+    setSavingIds(prev => new Set(prev).add(employeeId))
+    pendingShiftsRef.current.set(employeeId, { newShift, prevShift: currentPersisted })
+    flushShiftQueue()
   }
 
   if (loading) return <LoadingSpinner />
@@ -202,16 +237,21 @@ export default function Shifts() {
                       </div>
                     </td>
                     <td>
-                      <select
-                        value={currentShift}
-                        onChange={(e) => handleShiftChange(emp.id, e.target.value)}
-                        className={`shift-selector-dropdown ${badgeClass}`}
-                      >
-                        <option value="General Shift">General Shift</option>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <select
+                          value={currentShift}
+                          onChange={(e) => handleShiftChange(emp.id, e.target.value)}
+                          className={`shift-selector-dropdown ${badgeClass}`}
+                        >
+                          <option value="General Shift">General Shift</option>
                         <option value="Morning Shift">Morning Shift</option>
                         <option value="Afternoon Shift">Afternoon Shift</option>
                         <option value="Night Shift">Night Shift</option>
                       </select>
+                      {savingIds.has(emp.id) && (
+                        <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Saving...</span>
+                      )}
+                      </div>
                     </td>
                     <td>
                       <div className="timing-chip">

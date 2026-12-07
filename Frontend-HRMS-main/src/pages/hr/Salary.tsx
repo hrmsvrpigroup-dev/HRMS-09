@@ -3374,7 +3374,17 @@ export default function Salary() {
   const [dailySalaryModalOpen, setDailySalaryModalOpen] = useState(false)
   const [loadingDailySalary, setLoadingDailySalary] = useState(false)
   const [recalculatingDaily, setRecalculatingDaily] = useState(false)
-  const [selectedDailyReason, setSelectedDailyReason] = useState<{ employeeName: string; day: number; amount: number; status: string; remark: string } | null>(null)
+  const [selectedDailyReason, setSelectedDailyReason] = useState<{
+    employeeId: string
+    employeeName: string
+    day: number
+    amount: number
+    status: string
+    remark: string
+  } | null>(null)
+  const [manualAttStatus, setManualAttStatus] = useState<'PRESENT' | 'HALF_DAY'>('PRESENT')
+  const [manualAttNotes, setManualAttNotes] = useState('')
+  const [savingManualAtt, setSavingManualAtt] = useState(false)
   const [dailySalaryData, setDailySalaryData] = useState<{
     month: number
     year: number
@@ -3894,6 +3904,73 @@ export default function Salary() {
                 <div style={{ padding: '10px 12px', borderRadius: 9, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, color: '#1e293b', lineHeight: 1.5 }}>
                   {selectedDailyReason.remark}
                 </div>
+
+                {/* Mark Manual Attendance right from Daily Salary cell */}
+                {(selectedDailyReason.status === 'ABSENT' ||
+                  selectedDailyReason.status === 'ON_LEAVE' ||
+                  selectedDailyReason.status === 'NOT_CALCULATED' ||
+                  selectedDailyReason.amount <= 0) &&
+                  dailySalaryData && (
+                    <div style={{ marginTop: 4, paddingTop: 10, borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
+                        Add Manual Attendance for Day {selectedDailyReason.day}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <select
+                          value={manualAttStatus}
+                          onChange={(e) => setManualAttStatus(e.target.value as 'PRESENT' | 'HALF_DAY')}
+                          style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 600 }}
+                        >
+                          <option value="PRESENT">Present (Full Day)</option>
+                          <option value="HALF_DAY">Half Day (50%)</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Reason / note (optional)"
+                          value={manualAttNotes}
+                          onChange={(e) => setManualAttNotes(e.target.value)}
+                          style={{ flex: 1, padding: '6px 9px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12 }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingManualAtt}
+                        onClick={async () => {
+                          if (!dailySalaryData) return
+                          setSavingManualAtt(true)
+                          try {
+                            const dateStr = `${dailySalaryData.year}-${String(dailySalaryData.month).padStart(2, '0')}-${String(selectedDailyReason.day).padStart(2, '0')}`
+                            await attendanceApi.manualClockIn({
+                              employeeId: selectedDailyReason.employeeId,
+                              date: dateStr,
+                              clockInTime: '10:00',
+                              status: manualAttStatus,
+                              notes: manualAttNotes.trim() || 'Marked via Daily Salary Sheet',
+                            })
+                            await handleRecalculateDailySalary()
+                            setSelectedDailyReason(null)
+                            showToast(`Manual Attendance (${manualAttStatus}) added for Day ${selectedDailyReason.day}`)
+                          } catch (err: any) {
+                            showToast(err?.response?.data?.message || 'Failed to add manual attendance', 'error')
+                          } finally {
+                            setSavingManualAtt(false)
+                          }
+                        }}
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: '#4f46e5',
+                          color: '#ffffff',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: savingManualAtt ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {savingManualAtt ? 'Saving...' : 'Save Manual Attendance & Recalculate'}
+                      </button>
+                    </div>
+                  )}
               </div>
             </div>
           )}
@@ -3986,6 +4063,73 @@ export default function Salary() {
                 <div style={{ padding: '10px 12px', borderRadius: 9, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, color: '#1e293b', lineHeight: 1.5 }}>
                   {selectedDailyReason.remark}
                 </div>
+
+                {/* Mark Manual Attendance right from Daily Salary cell */}
+                {(selectedDailyReason.status === 'ABSENT' ||
+                  selectedDailyReason.status === 'ON_LEAVE' ||
+                  selectedDailyReason.status === 'NOT_CALCULATED' ||
+                  selectedDailyReason.amount <= 0) &&
+                  dailySalaryData && (
+                    <div style={{ marginTop: 4, paddingTop: 10, borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
+                        Add Manual Attendance for Day {selectedDailyReason.day}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <select
+                          value={manualAttStatus}
+                          onChange={(e) => setManualAttStatus(e.target.value as 'PRESENT' | 'HALF_DAY')}
+                          style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 600 }}
+                        >
+                          <option value="PRESENT">Present (Full Day)</option>
+                          <option value="HALF_DAY">Half Day (50%)</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Reason / note (optional)"
+                          value={manualAttNotes}
+                          onChange={(e) => setManualAttNotes(e.target.value)}
+                          style={{ flex: 1, padding: '6px 9px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12 }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingManualAtt}
+                        onClick={async () => {
+                          if (!dailySalaryData) return
+                          setSavingManualAtt(true)
+                          try {
+                            const dateStr = `${dailySalaryData.year}-${String(dailySalaryData.month).padStart(2, '0')}-${String(selectedDailyReason.day).padStart(2, '0')}`
+                            await attendanceApi.manualClockIn({
+                              employeeId: selectedDailyReason.employeeId,
+                              date: dateStr,
+                              clockInTime: '10:00',
+                              status: manualAttStatus,
+                              notes: manualAttNotes.trim() || 'Marked via Daily Salary Sheet',
+                            })
+                            await handleRecalculateDailySalary()
+                            setSelectedDailyReason(null)
+                            showToast(`Manual Attendance (${manualAttStatus}) added for Day ${selectedDailyReason.day}`)
+                          } catch (err: any) {
+                            showToast(err?.response?.data?.message || 'Failed to add manual attendance', 'error')
+                          } finally {
+                            setSavingManualAtt(false)
+                          }
+                        }}
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: '#4f46e5',
+                          color: '#ffffff',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: savingManualAtt ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {savingManualAtt ? 'Saving...' : 'Save Manual Attendance & Recalculate'}
+                      </button>
+                    </div>
+                  )}
               </div>
             </div>
           )}
@@ -4129,6 +4273,73 @@ export default function Salary() {
                 <div style={{ padding: '10px 12px', borderRadius: 9, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, color: '#1e293b', lineHeight: 1.5 }}>
                   {selectedDailyReason.remark}
                 </div>
+
+                {/* Mark Manual Attendance right from Daily Salary cell */}
+                {(selectedDailyReason.status === 'ABSENT' ||
+                  selectedDailyReason.status === 'ON_LEAVE' ||
+                  selectedDailyReason.status === 'NOT_CALCULATED' ||
+                  selectedDailyReason.amount <= 0) &&
+                  dailySalaryData && (
+                    <div style={{ marginTop: 4, paddingTop: 10, borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
+                        Add Manual Attendance for Day {selectedDailyReason.day}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <select
+                          value={manualAttStatus}
+                          onChange={(e) => setManualAttStatus(e.target.value as 'PRESENT' | 'HALF_DAY')}
+                          style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 600 }}
+                        >
+                          <option value="PRESENT">Present (Full Day)</option>
+                          <option value="HALF_DAY">Half Day (50%)</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Reason / note (optional)"
+                          value={manualAttNotes}
+                          onChange={(e) => setManualAttNotes(e.target.value)}
+                          style={{ flex: 1, padding: '6px 9px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12 }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingManualAtt}
+                        onClick={async () => {
+                          if (!dailySalaryData) return
+                          setSavingManualAtt(true)
+                          try {
+                            const dateStr = `${dailySalaryData.year}-${String(dailySalaryData.month).padStart(2, '0')}-${String(selectedDailyReason.day).padStart(2, '0')}`
+                            await attendanceApi.manualClockIn({
+                              employeeId: selectedDailyReason.employeeId,
+                              date: dateStr,
+                              clockInTime: '10:00',
+                              status: manualAttStatus,
+                              notes: manualAttNotes.trim() || 'Marked via Daily Salary Sheet',
+                            })
+                            await handleRecalculateDailySalary()
+                            setSelectedDailyReason(null)
+                            showToast(`Manual Attendance (${manualAttStatus}) added for Day ${selectedDailyReason.day}`)
+                          } catch (err: any) {
+                            showToast(err?.response?.data?.message || 'Failed to add manual attendance', 'error')
+                          } finally {
+                            setSavingManualAtt(false)
+                          }
+                        }}
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: '#4f46e5',
+                          color: '#ffffff',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: savingManualAtt ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {savingManualAtt ? 'Saving...' : 'Save Manual Attendance & Recalculate'}
+                      </button>
+                    </div>
+                  )}
               </div>
             </div>
           )}
@@ -4845,17 +5056,18 @@ export default function Salary() {
                               return (
                                 <td
                                   key={d}
-                                  title={cell?.remark || cell?.status || ''}
+                                  title={cell?.remark || cell?.status || 'Click to view or mark Manual Attendance'}
                                   onClick={() => {
-                                    if (cell && cell.remark) {
-                                      setSelectedDailyReason({
-                                        employeeName: r.employeeName,
-                                        day: d,
-                                        amount: cell.netDayAmount,
-                                        status: cell.status,
-                                        remark: cell.remark,
-                                      })
-                                    }
+                                    setManualAttStatus('PRESENT')
+                                    setManualAttNotes('')
+                                    setSelectedDailyReason({
+                                      employeeId: r.employeeId,
+                                      employeeName: r.employeeName,
+                                      day: d,
+                                      amount: cell ? cell.netDayAmount : 0,
+                                      status: cell ? cell.status : 'NOT_CALCULATED',
+                                      remark: cell?.remark || 'No attendance entry recorded for this day.',
+                                    })
                                   }}
                                   style={{
                                     padding: '6px 5px',
@@ -4863,7 +5075,7 @@ export default function Salary() {
                                     textAlign: 'right',
                                     verticalAlign: 'top',
                                     minWidth: hasReason ? 95 : 48,
-                                    cursor: cell?.remark ? 'pointer' : 'default',
+                                    cursor: 'pointer',
                                     fontWeight: isPenalty || isHalf ? 700 : 500,
                                     background: isPenalty ? '#fef2f2' : isHalf ? '#fffbeb' : isZero ? '#f8fafc' : '#ffffff',
                                     color: isPenalty ? '#dc2626' : isHalf ? '#b45309' : isZero ? '#94a3b8' : '#0f172a',
@@ -4950,6 +5162,73 @@ export default function Salary() {
                 <div style={{ padding: '10px 12px', borderRadius: 9, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, color: '#1e293b', lineHeight: 1.5 }}>
                   {selectedDailyReason.remark}
                 </div>
+
+                {/* Mark Manual Attendance right from Daily Salary cell */}
+                {(selectedDailyReason.status === 'ABSENT' ||
+                  selectedDailyReason.status === 'ON_LEAVE' ||
+                  selectedDailyReason.status === 'NOT_CALCULATED' ||
+                  selectedDailyReason.amount <= 0) &&
+                  dailySalaryData && (
+                    <div style={{ marginTop: 4, paddingTop: 10, borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
+                        Add Manual Attendance for Day {selectedDailyReason.day}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <select
+                          value={manualAttStatus}
+                          onChange={(e) => setManualAttStatus(e.target.value as 'PRESENT' | 'HALF_DAY')}
+                          style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 600 }}
+                        >
+                          <option value="PRESENT">Present (Full Day)</option>
+                          <option value="HALF_DAY">Half Day (50%)</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Reason / note (optional)"
+                          value={manualAttNotes}
+                          onChange={(e) => setManualAttNotes(e.target.value)}
+                          style={{ flex: 1, padding: '6px 9px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12 }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingManualAtt}
+                        onClick={async () => {
+                          if (!dailySalaryData) return
+                          setSavingManualAtt(true)
+                          try {
+                            const dateStr = `${dailySalaryData.year}-${String(dailySalaryData.month).padStart(2, '0')}-${String(selectedDailyReason.day).padStart(2, '0')}`
+                            await attendanceApi.manualClockIn({
+                              employeeId: selectedDailyReason.employeeId,
+                              date: dateStr,
+                              clockInTime: '10:00',
+                              status: manualAttStatus,
+                              notes: manualAttNotes.trim() || 'Marked via Daily Salary Sheet',
+                            })
+                            await handleRecalculateDailySalary()
+                            setSelectedDailyReason(null)
+                            showToast(`Manual Attendance (${manualAttStatus}) added for Day ${selectedDailyReason.day}`)
+                          } catch (err: any) {
+                            showToast(err?.response?.data?.message || 'Failed to add manual attendance', 'error')
+                          } finally {
+                            setSavingManualAtt(false)
+                          }
+                        }}
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: '#4f46e5',
+                          color: '#ffffff',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: savingManualAtt ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {savingManualAtt ? 'Saving...' : 'Save Manual Attendance & Recalculate'}
+                      </button>
+                    </div>
+                  )}
               </div>
             </div>
           )}

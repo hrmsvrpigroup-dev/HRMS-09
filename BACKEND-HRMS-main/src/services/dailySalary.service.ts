@@ -52,6 +52,8 @@ export const dailySalaryService = {
             employeeId: true,
             date: true,
             status: true,
+            loginMethod: true,
+            notes: true,
           },
         }),
         prisma.workSchedule.findUnique({
@@ -117,10 +119,10 @@ export const dailySalaryService = {
       })
     }
 
-    const attMap = new Map<string, string>()
+    const attMap = new Map<string, { status: string; loginMethod: string | null; notes: string | null }>()
     for (const a of attendances) {
       const key = `${a.employeeId}_${a.date.toISOString().slice(0, 10)}`
-      attMap.set(key, a.status)
+      attMap.set(key, { status: a.status, loginMethod: a.loginMethod, notes: a.notes })
     }
 
     const absenceCommentMap = new Map<string, string>()
@@ -164,7 +166,9 @@ export const dailySalaryService = {
 
         const calOverride = holidayMap.get(dateStr)
         const isWorkingDay = calOverride ? calOverride.isWorkingDay && !calOverride.isHoliday : workingDaysSet.has(dow)
-        const attStatus = attMap.get(`${emp.id}_${dateStr}`)
+        const attRec = attMap.get(`${emp.id}_${dateStr}`)
+        const attStatus = attRec?.status
+        const isManual = attRec?.loginMethod === 'MANUAL'
 
         let finalStatus = 'ABSENT'
         let earnedAmount = 0
@@ -178,11 +182,15 @@ export const dailySalaryService = {
         } else if (attStatus === 'PRESENT' || attStatus === 'LATE') {
           finalStatus = attStatus
           earnedAmount = dailyRate
-          remark = 'Attended HRMS'
+          remark = isManual
+            ? `Manual Attendance${attRec?.notes ? ` — ${attRec.notes}` : ''}`
+            : 'Attended HRMS'
         } else if (attStatus === 'HALF_DAY') {
           finalStatus = 'HALF_DAY'
           earnedAmount = round2(dailyRate * 0.5)
-          remark = 'Half-day absent (50% salary cut)'
+          remark = isManual
+            ? `Manual Attendance (Half-day 50% cut)${attRec?.notes ? ` — ${attRec.notes}` : ''}`
+            : 'Half-day absent (50% salary cut)'
         } else if (attStatus === 'ON_LEAVE') {
           // Casual & Emergency leaves are NOT paid for daily salary
           finalStatus = 'ON_LEAVE'
@@ -195,7 +203,7 @@ export const dailySalaryService = {
         } else {
           finalStatus = 'ABSENT'
           earnedAmount = 0
-          remark = 'Not attended HRMS'
+          remark = isManual && attRec?.notes ? `Manual Absent — ${attRec.notes}` : 'Not attended HRMS'
         }
 
         // Friday (5) absent -> cut Fri + Sat + Sun (0 earned on Fri + 2 days penalty = 3 days cut)
