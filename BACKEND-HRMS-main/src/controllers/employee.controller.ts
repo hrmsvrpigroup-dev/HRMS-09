@@ -485,6 +485,7 @@ export const employeeController = {
                 phone: true,
                 bloodGroup: true,
                 status: true,
+                shift: true,
                 department: { select: { id: true, name: true } },
                 designation: { select: { id: true, title: true } },
               }
@@ -505,6 +506,7 @@ export const employeeController = {
                 joiningDate: true,
                 salaryGross: true,
                 status: true,
+                shift: true,
                 createdAt: true,
                 department: {
                   select: { id: true, name: true }
