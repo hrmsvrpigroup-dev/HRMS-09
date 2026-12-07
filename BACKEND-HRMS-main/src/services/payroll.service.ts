@@ -2,6 +2,7 @@ import { prisma } from '../config/database'
 import fs from 'fs'
 import path from 'path'
 import { PayslipService } from './payslip.service'
+import { dailySalaryService } from './dailySalary.service'
 
 export const payrollService = {
   async listByTenant(tenantId: string) {
@@ -860,7 +861,7 @@ export const payrollService = {
     const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0))
     const endDate = new Date(Date.UTC(year, month - 1, daysInMonth, 23, 59, 59, 999))
 
-    const [employees, attendanceAll, leaveAll] = await Promise.all([
+    const [employees, attendanceAll, leaveAll, dailyMatrix] = await Promise.all([
       prisma.employee.findMany({
         where: { tenantId, status: 'ACTIVE' },
         include: { payrollDetails: true },
@@ -877,7 +878,15 @@ export const payrollService = {
           toDate: { gte: startDate },
         },
       }),
+      dailySalaryService.getMonthMatrix(tenantId, month, year).catch(() => null),
     ])
+
+    const dailyNetByEmpId = new Map<string, number>()
+    if (dailyMatrix?.rows) {
+      for (const r of dailyMatrix.rows) {
+        dailyNetByEmpId.set(r.employeeId, Math.max(0, Math.round(r.netPayable)))
+      }
+    }
 
     const attByEmp = new Map<string, typeof attendanceAll>()
     for (const a of attendanceAll) {
@@ -959,7 +968,8 @@ export const payrollService = {
       const monthlyGross = Math.round((emp.salaryGross || 0) / 12)
       const perDayIncome = totalWorkingDays > 0 ? Math.round((monthlyGross / totalWorkingDays) * 100) / 100 : 0
       const standardDeductions = monthlyGross > 0 ? 2200 : 0
-      const amount = Math.max(0, Math.round(paidWorkingDays * perDayIncome - standardDeductions))
+      const fallbackAmount = Math.max(0, Math.round(paidWorkingDays * perDayIncome - standardDeductions))
+      const amount = dailyNetByEmpId.has(emp.id) ? dailyNetByEmpId.get(emp.id)! : fallbackAmount
 
       const details = emp.payrollDetails
       const ifsc = (details?.ifscCode || '').trim().toUpperCase()
