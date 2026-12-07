@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { hrApi } from '../../api/hr.api'
 import { employeeApi } from '../../api/employee.api'
-import { CheckCircle, ChevronRight, UploadCloud, Shield, User, MapPin, Building, CreditCard, Activity, RefreshCw } from 'lucide-react'
+import { CheckCircle, ChevronRight, UploadCloud, Shield, User, MapPin, Building, CreditCard, Activity, RefreshCw, ClipboardPaste, X } from 'lucide-react'
 import SalaryBreakdown from '../../components/payroll/SalaryBreakdown'
 
 const INITIAL_FORM_DATA = {
@@ -39,6 +39,9 @@ export default function AddEmployee() {
   const [created, setCreated] = useState<{ employeeCode: string; name: string; email: string } | null>(null)
   const [autoCode, setAutoCode] = useState<string>('')
   const [loadingCode, setLoadingCode] = useState(false)
+  const [autoFillModalOpen, setAutoFillModalOpen] = useState(false)
+  const [autoFillRawText, setAutoFillRawText] = useState('')
+  const [autoFillNotice, setAutoFillNotice] = useState('')
 
   const [formData, setFormData] = useState(() => {
     const saved = localStorage.getItem('onboard_form_data')
@@ -106,6 +109,117 @@ export default function AddEmployee() {
     { id: 6, name: 'Emergency', icon: Shield, desc: 'Emergency contacts' },
     { id: 7, name: 'Documents', icon: UploadCloud, desc: 'KYC files' },
   ]
+
+  const parseDateToIso = (raw: string): string => {
+    const clean = raw.trim()
+    if (!clean) return ''
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean
+    const dmy = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/)
+    if (dmy) {
+      const dd = dmy[1].padStart(2, '0')
+      const mm = dmy[2].padStart(2, '0')
+      const yyyy = dmy[3]
+      return `${yyyy}-${mm}-${dd}`
+    }
+    return ''
+  }
+
+  const handleApplyAutoFill = () => {
+    const lines = autoFillRawText.split(/\r?\n/)
+    const updates: Partial<typeof INITIAL_FORM_DATA> = {}
+    let filledCount = 0
+
+    for (const line of lines) {
+      const idx = line.indexOf(':')
+      if (idx === -1) continue
+      const key = line.slice(0, idx).trim().toLowerCase()
+      const val = line.slice(idx + 1).trim()
+      if (!val) continue
+
+      if (/^(first\s*name|fname)$/.test(key)) {
+        updates.firstName = val
+        filledCount++
+      } else if (/^(last\s*name|lname)$/.test(key)) {
+        updates.lastName = val
+        filledCount++
+      } else if (/^(work\s*mail|work\s*email|official\s*email|official\s*mail)$/.test(key)) {
+        updates.workEmail = val
+        filledCount++
+      } else if (/^(personal\s*mail|personal\s*email)$/.test(key)) {
+        updates.personalEmail = val
+        filledCount++
+      } else if (/^(mobile\s*number|mobile|phone|phone\s*number)$/.test(key)) {
+        updates.mobileNumber = val.replace(/\s+/g, '')
+        filledCount++
+      } else if (/^(date\s*of\s*birth|dob)$/.test(key)) {
+        const iso = parseDateToIso(val)
+        if (iso) {
+          updates.dateOfBirth = iso
+          filledCount++
+        }
+      } else if (/^marital\s*status$/.test(key)) {
+        const lower = val.toLowerCase()
+        updates.maritalStatus =
+          lower.startsWith('m') ? 'Married' : lower.startsWith('s') ? 'Single' : val
+        filledCount++
+      } else if (/^gender$/.test(key)) {
+        const lower = val.toLowerCase()
+        updates.gender = lower.startsWith('f') ? 'Female' : lower.startsWith('o') ? 'Other' : 'Male'
+        filledCount++
+      } else if (/^(joining\s*date|doj)$/.test(key)) {
+        const iso = parseDateToIso(val)
+        if (iso) {
+          updates.joiningDate = iso
+          filledCount++
+        }
+      } else if (/^(salary\s*per\s*annum|annual\s*salary|annual\s*gross|ctc|salary)$/.test(key)) {
+        const digits = val.replace(/[^\d.]/g, '')
+        const annual = Number(digits) || 0
+        if (annual > 0) {
+          updates.basicSalary = String(annual)
+          updates.monthlySalary = String(Math.round(annual / 12))
+          updates.pfAmount = String(Math.round((annual * 0.12) / 12))
+          filledCount++
+        }
+      } else if (/^bank\s*name$/.test(key)) {
+        updates.bankName = val
+        filledCount++
+      } else if (/^(account\s*number|acc\s*no|a\/c\s*no|account\s*no)$/.test(key)) {
+        updates.accountNumber = val.replace(/\s+/g, '')
+        filledCount++
+      } else if (/^(ifsc|ifsc\s*code)$/.test(key)) {
+        updates.ifscCode = val.toUpperCase()
+        filledCount++
+      } else if (/^(pan|pan\s*number|pan\s*no)$/.test(key)) {
+        updates.panNumber = val.toUpperCase()
+        filledCount++
+      } else if (/^(uan|uan\s*number|uan\s*no)$/.test(key)) {
+        updates.uanNumber = val.replace(/\s+/g, '')
+        filledCount++
+      } else if (/^emergency\s*contact$/.test(key)) {
+        const phoneMatch = val.match(/(\+?\d[\d\s-]{8,14})/)
+        if (phoneMatch) {
+          updates.emergencyMobile = phoneMatch[1].replace(/[^\d+]/g, '')
+          const namePart = val.replace(phoneMatch[0], '').replace(/[-,|:]/g, ' ').trim()
+          if (namePart) updates.emergencyContactName = namePart
+        } else {
+          updates.emergencyContactName = val
+        }
+        filledCount++
+      }
+    }
+
+    if (filledCount === 0) {
+      setAutoFillNotice('Could not find matching fields. Use "Field: Value" lines (e.g. First name: John).')
+      return
+    }
+
+    setFormData((prev: typeof INITIAL_FORM_DATA) => ({ ...prev, ...updates }))
+    setFieldErrors([])
+    setAutoFillModalOpen(false)
+    setAutoFillNotice('')
+    setError('')
+  }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target
@@ -315,9 +429,35 @@ export default function AddEmployee() {
               <h1>Onboard New Employee</h1>
               <p>Complete the secure multi-step verification process.</p>
             </div>
-            <button onClick={() => navigate('/hr/employees')} className="btn-cancel">
-              Cancel Process
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAutoFillNotice('')
+                  setAutoFillModalOpen(true)
+                }}
+                style={{
+                  padding: '9px 15px',
+                  borderRadius: 10,
+                  border: '1px solid #c7d2fe',
+                  background: 'linear-gradient(135deg, #4f46e5, #6366f1)',
+                  color: '#ffffff',
+                  fontSize: '0.85rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  boxShadow: '0 4px 12px rgba(79,70,229,0.22)',
+                }}
+                title="Paste employee details to auto-fill all onboarding steps"
+              >
+                <ClipboardPaste size={15} /> Quick Auto-Fill
+              </button>
+              <button onClick={() => navigate('/hr/employees')} className="btn-cancel">
+                Cancel Process
+              </button>
+            </div>
           </div>
 
           <div className="onboard-layout">
@@ -639,6 +779,104 @@ export default function AddEmployee() {
             </div>
           </div>
         </>
+      )}
+
+      {autoFillModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick Auto-Fill Employee Details"
+          onClick={(e) => { if (e.target === e.currentTarget) setAutoFillModalOpen(false) }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.58)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1200,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div style={{
+            background: '#ffffff',
+            borderRadius: 18,
+            width: '100%',
+            maxWidth: 560,
+            overflow: 'hidden',
+            boxShadow: '0 24px 64px rgba(15, 23, 42, 0.3)',
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            flexDirection: 'column',
+          }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: '#0f172a' }}>
+                  Quick Auto-Fill Employee Details
+                </h3>
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  Paste the employee details below to fill Basic, Employment, Payroll &amp; Emergency fields automatically.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAutoFillModalOpen(false)}
+                style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#475569', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                aria-label="Close modal"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {autoFillNotice && (
+                <div style={{ padding: '8px 11px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 12, fontWeight: 600 }}>
+                  {autoFillNotice}
+                </div>
+              )}
+
+              <textarea
+                rows={13}
+                value={autoFillRawText}
+                onChange={(e) => setAutoFillRawText(e.target.value)}
+                placeholder={`First name:\nLast name:\nWork mail:\nPersonal mail:\nMobile number:\nDate of birth:\nMarital status:\nJoining date:\nSalary per annum:\nBank name:\nAccount number:\nIFSC:\nPAN:\nUAN:\nEmergency contact:`}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 12.5,
+                  lineHeight: 1.5,
+                  fontFamily: 'monospace',
+                  color: '#0f172a',
+                  resize: 'vertical',
+                }}
+              />
+
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                Note: Passport photo (JPG) and Aadhaar card (PDF) must still be selected in Step 7 (Documents).
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                <button
+                  type="button"
+                  onClick={() => setAutoFillModalOpen(false)}
+                  style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyAutoFill}
+                  style={{ padding: '8px 16px', borderRadius: 9, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Auto-Fill Form
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       <style>{`
