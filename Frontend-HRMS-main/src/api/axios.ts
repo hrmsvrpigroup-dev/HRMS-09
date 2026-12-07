@@ -2,10 +2,13 @@ import axios from 'axios'
 
 import { useAuthStore } from '../store/auth.store'
 
-const LIVE_API_URL = 'https://hrms-09-1.onrender.com/api'
+const isLiveDomain =
+  typeof window !== 'undefined' && window.location.hostname.includes('hrmsvrpigroup.com')
+const LIVE_API_URL = isLiveDomain ? '/api' : 'https://hrms-09-2.onrender.com/api'
+const RESOLVED_API_URL = isLiveDomain ? '/api' : (import.meta.env.VITE_API_URL || LIVE_API_URL)
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || LIVE_API_URL,
+  baseURL: RESOLVED_API_URL,
   headers: { 'Content-Type': 'application/json' },
   timeout: 45000,
 })
