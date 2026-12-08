@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express'
 import jwt from 'jsonwebtoken'
 
-import { prisma } from '../config/database'
+import { prisma, isTransientDbError, withDbRetry } from '../config/database'
 
 type AuthUser = {
   id: string
@@ -19,7 +19,7 @@ export interface AuthRequest extends Request {
   tenantId?: string
 }
 
-const AUTH_CACHE_TTL_MS = 15_000
+const AUTH_CACHE_TTL_MS = 120_000
 const authUserCache = new Map<string, { user: AuthUser; expiresAt: number }>()
 
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -33,7 +33,12 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     if (!jwtSecret) {
       return res.status(500).json({ success: false, message: 'Server misconfiguration: JWT secret not set' })
     }
-    const decoded = jwt.verify(token, jwtSecret) as TokenPayload
+    let decoded: TokenPayload
+    try {
+      decoded = jwt.verify(token, jwtSecret) as TokenPayload
+    } catch {
+      return res.status(401).json({ success: false, message: 'Invalid token' })
+    }
 
     const cached = authUserCache.get(decoded.userId)
     if (cached && cached.expiresAt > Date.now()) {
@@ -41,22 +46,26 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       return next()
     }
 
-    const user = await prisma.user.findUnique({ where: { id: decoded.userId } })
+    const user = await withDbRetry(() =>
+      prisma.user.findUnique({ where: { id: decoded.userId } })
+    )
     if (!user || !user.isActive) {
       authUserCache.delete(decoded.userId)
       return res.status(401).json({ success: false, message: 'Your account is inactive. Please contact HR.' })
     }
 
     if (user.role === 'EMPLOYEE') {
-      const emp = await prisma.employee.findFirst({
-        where: {
-          OR: [
-            { userId: user.id },
-            { email: user.email }
-          ]
-        },
-        select: { status: true }
-      })
+      const emp = await withDbRetry(() =>
+        prisma.employee.findFirst({
+          where: {
+            OR: [
+              { userId: user.id },
+              { email: user.email }
+            ]
+          },
+          select: { status: true }
+        })
+      )
       if (emp && emp.status === 'INACTIVE') {
         authUserCache.delete(decoded.userId)
         return res.status(401).json({ success: false, message: 'Your employee portal is inactive. Please contact HR.' })
@@ -74,7 +83,10 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 
     req.user = authUser
     next()
-  } catch {
+  } catch (err: any) {
+    if (isTransientDbError(err)) {
+      return res.status(503).json({ success: false, message: 'Database temporarily busy. Please retry.' })
+    }
     return res.status(401).json({ success: false, message: 'Invalid token' })
   }
 }

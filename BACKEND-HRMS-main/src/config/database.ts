@@ -12,7 +12,7 @@ function getTunedDatabaseUrl(): string | undefined {
   if (!raw) return undefined
   if (raw.includes('connection_limit=')) return raw
   const sep = raw.includes('?') ? '&' : '?'
-  return `${raw}${sep}connection_limit=5&pool_timeout=20&connect_timeout=15`
+  return `${raw}${sep}connection_limit=20&pool_timeout=30&connect_timeout=15`
 }
 
 const tunedUrl = getTunedDatabaseUrl()
