@@ -24,6 +24,9 @@ function calcActiveHours(totalHours: number | undefined, idleMinutes: number) {
 const getPhotoUrl = (url?: string) => {
   if (!url) return undefined
   if (url.startsWith('http') || url.startsWith('data:')) return url
+  if (typeof window !== 'undefined' && window.location.hostname.includes('hrmsvrpigroup.com')) {
+    return url.startsWith('/') ? url : `/${url}`
+  }
   const base = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api$/, '')
   return `${base}${url}`
 }

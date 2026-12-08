@@ -1,5 +1,5 @@
 import { Response } from 'express'
-import { prisma } from '../config/database'
+import { prisma, isTransientDbError, withDbRetry } from '../config/database'
 import { AuthRequest } from '../middleware/auth.middleware'
 import { sendError, sendSuccess } from '../utils/response.utils'
 import { LeaveType, LeaveStatus } from '@prisma/client'
@@ -51,23 +51,25 @@ export const leaveController = {
     }
 
     try {
-      const items = await prisma.leave.findMany({
-        where: {
-          tenantId,
-          status: LeaveStatus.PENDING,
-        },
-        include: {
-          employee: {
-            select: { firstName: true, lastName: true, employeeCode: true, email: true },
+      const items = await withDbRetry(() =>
+        prisma.leave.findMany({
+          where: {
+            tenantId,
+            status: LeaveStatus.PENDING,
           },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 40,
-      })
+          include: {
+            employee: {
+              select: { firstName: true, lastName: true, employeeCode: true, email: true },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 40,
+        })
+      )
 
       return sendSuccess(res, items)
     } catch (error: any) {
-      return sendError(res, error.message || 'Failed to fetch leave notifications', 500)
+      return sendError(res, error.message || 'Failed to fetch leave notifications', isTransientDbError(error) ? 503 : 500)
     }
   },
 

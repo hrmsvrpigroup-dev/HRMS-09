@@ -1,5 +1,5 @@
 import { Response } from 'express'
-import { prisma } from '../config/database'
+import { prisma, withDbRetry } from '../config/database'
 import { AuthRequest } from '../middleware/auth.middleware'
 import { sendError, sendSuccess } from '../utils/response.utils'
 import { AttendanceStatus, MeetingAbsenceScope, UserRole, Prisma } from '@prisma/client'
@@ -38,10 +38,12 @@ export const attendanceController = {
   async getPhoto(req: any, res: Response) {
     const { id } = req.params
     try {
-      const record = await prisma.attendance.findUnique({
-        where: { id },
-        select: { clockInPhoto: true }
-      })
+      const record = await withDbRetry(() =>
+        prisma.attendance.findUnique({
+          where: { id },
+          select: { clockInPhoto: true }
+        })
+      )
       if (!record || !record.clockInPhoto) {
         return res.status(404).send('Photo not found')
       }
@@ -57,6 +59,13 @@ export const attendanceController = {
       }
       if (record.clockInPhoto.startsWith('http') || record.clockInPhoto.startsWith('/')) {
         return res.redirect(record.clockInPhoto)
+      }
+      // Fallback: raw base64 JPEG string without data: prefix
+      const rawBuffer = Buffer.from(record.clockInPhoto, 'base64')
+      if (rawBuffer.length > 0) {
+        res.setHeader('Content-Type', 'image/jpeg')
+        res.setHeader('Cache-Control', 'public, max-age=86400')
+        return res.send(rawBuffer)
       }
       return res.status(404).send('Invalid photo format')
     } catch {
