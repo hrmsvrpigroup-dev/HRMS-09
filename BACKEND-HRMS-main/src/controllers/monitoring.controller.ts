@@ -39,51 +39,8 @@ export const monitoringController = {
   },
 
   async uploadScreenshot(req: AuthRequest, res: Response) {
-    const tenantId = req.tenantId ?? req.user?.tenantId
-    const userId = req.user?.id
-
-    if (!tenantId || !userId) {
-      return sendError(res, 'Unauthorized context or tenant not set', 401)
-    }
-
-    const { base64Image, activityScore, idleTime } = req.body
-
-    if (!base64Image) {
-      return sendError(res, 'Screenshot image data (Base64) is required', 400)
-    }
-
-    try {
-      // Find the employee profile associated with the user
-      const employee = await prisma.employee.findUnique({
-        where: { userId },
-      })
-
-      if (!employee) {
-        return sendError(res, 'Employee profile not found.', 404)
-      }
-
-      // Generate a unique file name
-      const fileExt = 'jpg'
-      const fileName = `${tenantId}/${employee.id}/${Date.now()}.${fileExt}`
-
-      // Upload to Supabase Storage with local fallback
-      const imageUrl = await supabaseService.uploadScreenshot(base64Image, fileName)
-
-      // Save screenshot meta to database
-      const screenshot = await prisma.screenshot.create({
-        data: {
-          tenantId,
-          employeeId: employee.id,
-          imageUrl,
-          activityScore: activityScore ? parseFloat(activityScore) : 100.0,
-          idleTime: idleTime ? parseInt(idleTime, 10) : 0,
-        },
-      })
-
-      return sendSuccess(res, screenshot, 'Activity packet uploaded successfully', 201)
-    } catch (error: any) {
-      return sendError(res, error.message || 'Failed to upload screenshot details', 500)
-    }
+    // Screenshot storage disabled to prevent database bloat
+    return sendSuccess(res, { disabled: true }, 'Screenshot capture is disabled', 200)
   },
 }
 

@@ -19,31 +19,15 @@ export function useEmployeeMonitor() {
   const systemDetectorRef = useRef<any>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
 
-  // Start monitoring: Capture mouse activity and hook screenshare
+  // Start monitoring: Track activity/idle metrics without capturing or uploading screenshots
   const startMonitoring = async () => {
     if (isMonitoring || isRequestingRef.current) return
     isRequestingRef.current = true
 
     try {
       setMonitorError(null)
-      
-      // Request Screen Capture API
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: {
-          displaySurface: 'monitor', // Prefer full screen monitor share
-        } as any,
-        audio: false,
-      })
-      isRequestingRef.current = false // Release permission request lock
-
-      mediaStreamRef.current = stream
+      isRequestingRef.current = false
       setIsMonitoring(true)
-
-      // Listen for manual stop sharing from browser bar
-      stream.getVideoTracks()[0].onended = () => {
-        setMonitorError('Screen sharing stopped. Monitoring halted.')
-        stopMonitoring()
-      }
 
       // Reset activity references
       mouseMovesRef.current = 0
@@ -53,7 +37,7 @@ export function useEmployeeMonitor() {
       const activityEvents = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click']
       const trackActivity = () => {
         mouseMovesRef.current += 1
-        idleSecondsRef.current = 0 // Reset idle seconds count
+        idleSecondsRef.current = 0
       }
       activityEvents.forEach(e => window.addEventListener(e, trackActivity, { passive: true }))
       cleanupListenersRef.current = () => {
@@ -81,85 +65,32 @@ export function useEmployeeMonitor() {
               })
               systemDetectorRef.current = detector
               usingSystemDetectorRef.current = true
-              console.log('[MONITOR IDLE] System-wide IdleDetector started successfully.')
             }
-          } catch (err) {
-            console.warn('[MONITOR IDLE] Failed to query or start system-wide IdleDetector:', err)
+          } catch {
+            // Ignore optional IdleDetector errors
           }
         }
       }
 
       await setupIdleDetector()
 
-      // Capture initial screenshot immediately (within 1 second) to provide instant feedback
-      setTimeout(async () => {
-        if (mediaStreamRef.current) {
-          const videoTrack = mediaStreamRef.current.getVideoTracks()[0]
-          if (videoTrack && videoTrack.readyState === 'live') {
-            try {
-              const base64Image = await captureFrame(mediaStreamRef.current)
-              await api.post('/monitoring/screenshots', {
-                base64Image,
-                activityScore: 100,
-                idleTime: 0,
-              })
-            } catch (err: any) {
-              console.error('Failed to capture initial frame:', err.message)
-            }
-          }
-        }
-      }, 1000)
-
-      // Snapshot interval: every 30 seconds for near real-time monitoring
+      // Track idle counter every 30 seconds without capturing screenshots
       const CAPTURE_INTERVAL = 30
-      const monitoringInterval = setInterval(async () => {
-        // If we are using system detector, check if the system-wide state is active
+      const monitoringInterval = setInterval(() => {
         if (usingSystemDetectorRef.current && systemDetectorRef.current && systemDetectorRef.current.userState === 'active') {
           idleSecondsRef.current = 0
         }
-
-        // Fallback behavior: if system detector is not active, reset activity when window is hidden/blurred
-        // (Assume user is active in another desktop application)
         if (!usingSystemDetectorRef.current && (document.visibilityState === 'hidden' || !document.hasFocus())) {
           idleSecondsRef.current = 0
         }
-
-        // Increment idle counter
         idleSecondsRef.current += CAPTURE_INTERVAL
-
-        // Take screen snapshot
-        if (mediaStreamRef.current) {
-          const videoTrack = mediaStreamRef.current.getVideoTracks()[0]
-          if (videoTrack && videoTrack.readyState === 'live') {
-            try {
-              const base64Image = await captureFrame(mediaStreamRef.current)
-              
-              // Calculate activity score (max 100) based on movements
-              const moveCount = mouseMovesRef.current
-              const isIdle = idleSecondsRef.current >= 120 // idle if no moves in 2 minutes
-              const activityScore = Math.min(100, Math.max(10, moveCount * 5))
-
-              // Push log to backend
-              await api.post('/monitoring/screenshots', {
-                base64Image,
-                activityScore,
-                idleTime: isIdle ? idleSecondsRef.current : 0,
-              })
-
-              // Reset movement tracker after successful report
-              mouseMovesRef.current = 0
-            } catch (err: any) {
-              console.error('Failed to capture or submit employee metrics:', err.message)
-            }
-          }
-        }
-      }, CAPTURE_INTERVAL * 1000) // Every 30 seconds
+        mouseMovesRef.current = 0
+      }, CAPTURE_INTERVAL * 1000)
 
       intervalRef.current = monitoringInterval
     } catch (err: any) {
-      isRequestingRef.current = false // Release permission request lock on error
-      console.error('Screen share permissions rejected:', err)
-      setMonitorError('You must grant screen capture permission to monitor active shifts.')
+      isRequestingRef.current = false
+      console.error('Failed to start activity monitoring:', err)
       setIsMonitoring(false)
     }
   }
