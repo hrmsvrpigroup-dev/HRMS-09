@@ -268,12 +268,15 @@ export default function AddEmployee() {
 
     if (missing.length > 0) {
       const missingKeys = missing.map(m => m.name)
-      const missingLabels = missing.map(m => m.label)
+      const missingDetails = missing.map(m => {
+        const stepName = steps.find(s => s.id === m.step)?.name || `Step ${m.step}`
+        return `${m.label} (Step ${m.step}: ${stepName})`
+      })
       setFieldErrors(missingKeys)
 
       const firstMissing = missing[0]
       setActiveStep(firstMissing.step)
-      setError(`Missing essential employee information: Please fill in standard column(s): ${missingLabels.join(', ')}`)
+      setError(`Missing required box(es): ${missingDetails.join(', ')}`)
       setIsSubmitting(false)
       return
     }
@@ -292,21 +295,31 @@ export default function AddEmployee() {
       })
       clearOnboardingDraft()
     } catch (err: any) {
-      let serverMsg = err.response?.data?.message || 'Failed to create employee. Please check all fields and try again.'
+      let serverMsg =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        err.message ||
+        'Failed to create employee. Please check all fields and try again.'
 
       if (serverMsg.includes('Unique constraint failed on the fields: (`email`)')) {
         serverMsg = `An employee account with work email "${formData.workEmail}" already exists in the system.`
       }
 
-      setError(serverMsg)
-      setIsSubmitting(false)
-
       const detectedMissing: string[] = []
-      if (serverMsg.toLowerCase().includes('email')) {
+      const lowerMsg = serverMsg.toLowerCase()
+      if (lowerMsg.includes('employee code') || lowerMsg.includes('employeecode')) {
+        detectedMissing.push('employeeCode')
+      }
+      if (lowerMsg.includes('personal email')) {
+        detectedMissing.push('personalEmail')
+      } else if (lowerMsg.includes('email')) {
         detectedMissing.push('workEmail')
       }
+      if (lowerMsg.includes('mobile') || lowerMsg.includes('phone')) {
+        detectedMissing.push('mobileNumber')
+      }
       ESSENTIAL_FIELDS.forEach(field => {
-        if (!formData[field.name as keyof typeof formData]?.trim() || serverMsg.toLowerCase().includes(field.label.toLowerCase())) {
+        if (!formData[field.name as keyof typeof formData]?.trim() || lowerMsg.includes(field.label.toLowerCase())) {
           if (!detectedMissing.includes(field.name)) {
             detectedMissing.push(field.name)
           }
@@ -316,8 +329,26 @@ export default function AddEmployee() {
       if (detectedMissing.length > 0) {
         setFieldErrors(detectedMissing)
         const firstField = ESSENTIAL_FIELDS.find(f => detectedMissing.includes(f.name))
-        if (firstField) setActiveStep(firstField.step)
+        if (firstField) {
+          setActiveStep(firstField.step)
+        } else if (detectedMissing.includes('employeeCode')) {
+          setActiveStep(1)
+        }
+
+        const missingDetails = detectedMissing.map(key => {
+          if (key === 'employeeCode') return 'Employee ID (Step 1: Basic Details)'
+          const field = ESSENTIAL_FIELDS.find(f => f.name === key)
+          if (!field) return key
+          const stepName = steps.find(s => s.id === field.step)?.name || `Step ${field.step}`
+          return `${field.label} (Step ${field.step}: ${stepName})`
+        })
+        if (!lowerMsg.includes('missing') && !lowerMsg.includes('already exists') && !lowerMsg.includes('already in use')) {
+          serverMsg = `${serverMsg} — Check box(es): ${missingDetails.join(', ')}`
+        }
       }
+
+      setError(serverMsg)
+      setIsSubmitting(false)
     }
   }
 
@@ -503,6 +534,35 @@ export default function AddEmployee() {
                       <div>
                         <strong>Submission Error</strong>
                         <p>{error}</p>
+                        {fieldErrors.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                            {fieldErrors.map(key => {
+                              const field = ESSENTIAL_FIELDS.find(f => f.name === key)
+                              const label = key === 'employeeCode' ? 'Employee ID' : (field?.label || key)
+                              const stepNum = key === 'employeeCode' ? 1 : (field?.step || 1)
+                              const stepName = steps.find(s => s.id === stepNum)?.name || `Step ${stepNum}`
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => setActiveStep(stepNum)}
+                                  style={{
+                                    background: '#fee2e2',
+                                    color: '#991b1b',
+                                    border: '1px solid #fca5a5',
+                                    borderRadius: '6px',
+                                    padding: '2px 8px',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {label} (Step {stepNum}: {stepName})
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
